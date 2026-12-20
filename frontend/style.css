@@ -244,3 +244,5 @@ textarea { resize: vertical; margin-bottom: 8px; }
 }
 .card.agent .row.gap { flex-wrap: nowrap; }
 .card.agent .row.gap input { flex: 1; width: auto; min-width: 0; }
+.stackline { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; font-size: 12px; color: var(--mute); }
+.stackline b { color: var(--frost); }

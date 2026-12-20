@@ -403,6 +403,11 @@ function renderCoord() {
     <div class="kpi ${overdue ? "alarm" : ""}"><b>${overdue}</b><span>runs gone quiet</span></div>
     <div class="kpi"><b>${denied}</b><span>actions blocked by Cedar</span></div>
     <div class="kpi"><b>${S.claims.filter(live).length}</b><span>live claims</span></div>`;
+  const store = { localstack: "LocalStack", "dynamodb-local": "Amazon DynamoDB local", memory: "in-memory emulator" }[S.backend] || "Amazon DynamoDB";
+  $("#stack").innerHTML = `<span><b>Under the hood</b></span>
+    <span>Data: DynamoDB API · ${esc(store)} · transactions with condition expressions</span>
+    <span>Access: Cedar policies · ${denied} blocked tonight</span>
+    <span>Dispatcher: Strands Agents</span>`;
   $("#shelterBoard").innerHTML = S.shelters.map((s) => {
     const need = Object.values(s.needs).reduce((a, b) => a + b, 0) || 1;
     const d = Object.values(s.delivered).reduce((a, b) => a + b, 0);

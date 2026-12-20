@@ -2,32 +2,46 @@
 
 **Project name:** Blanket Run
 
-**One-liner:** Turn donated blankets and jackets into deliveries that reach the coldest shelter first, with no two volunteers chasing the same bundle.
-
-**Who it's for:** A volunteer group running winter clothing drives for night shelters. The moment: 9 PM, 4 °C, donations piling up in drop boxes, shelters posting requests in a WhatsApp group, and five drivers ready to go.
-
-**What it does**
-- Shows every collection point's bundles, every shelter's open need, and every run on the road, on one live map.
-- Ranks shelters by unmet need × tonight's cold (Open-Meteo minimum temperature).
-- A claim holds a bundle for 45 minutes and reserves it against that shelter's need in one DynamoDB transaction. If two volunteers claim the same bundle at once, exactly one wins; the other is offered the nearest equivalent bundle.
-- If a shelter cuts its need mid-route, the newest runs heading there are flagged with a one-tap reroute to the coldest shelter that still needs that item.
-- Forgotten holds return to stock automatically (EventBridge sweeper).
-- Shelters can paste a Hindi or English message; Amazon Bedrock turns it into structured needs for a person to confirm.
-- An append-only ledger shows every claim, delivery, conflict and reroute.
-
-**Where AWS fits**
-- **DynamoDB**: single table; `TransactWriteItems` with condition expressions for claims and reroutes; optimistic versioning on shelters; TTL on the ledger.
-- **Lambda** (Python 3.12, arm64): API and sweeper.
-- **API Gateway** HTTP API.
-- **EventBridge**: 5-minute schedule for lease expiry and weather refresh.
-- **Amazon Bedrock** (Converse API): reads shelter messages.
-- **S3 + CloudFront**: hosts the app, with `/api/*` routed to API Gateway on the same origin.
-- **AWS CDK**: the whole stack in one `cdk deploy`.
-
-**How we know it works:** 16 automated tests against the real DynamoDB code paths (moto): an 8-thread race on one bundle (always exactly one winner), over-promise prevention, mid-route need cuts and reroutes, lease expiry, and 150 random operations with the books checked after every step.
-
-**What's next:** Cognito phone sign-in for volunteers, road distances, WebSocket push, and a WhatsApp bot so shelters can message their needs directly.
+**One-liner:** Donated blankets and jackets, delivered to the coldest people first, with no two volunteers chasing the same bundle.
 
 **Repo:** https://github.com/rohanjain1648/blanket-run
-**Demo video:** <add link>
-**Live app:** <add AppUrl from cdk deploy>
+**Demo video:** <add YouTube link>
+
+## The problem
+
+Last winter a Delhi NGO, the Centre for Holistic Development, counted about 474 homeless deaths in the city in eight weeks (officials disputed the figure). Clothing drives collect thousands of blankets, but the last kilometre runs on a WhatsApp group at 10 PM: two volunteers drive to the same drop box, a colder shelter gets nothing, a promised pickup never happens, nobody confirms the delivery arrived, and people sleeping under flyovers are on no one's list. Sources: docs/RESEARCH.md.
+
+## What we built
+
+A live dispatch board for volunteer groups, with three screens (volunteer, shelter caretaker, coordinator) on one map:
+
+- **Plan my run**: pick your vehicle; the planner fills it from one drop box with up to three stops, coldest first, and explains the choice. The whole run is claimed in one DynamoDB transaction, all or nothing.
+- **No double claims**: claims hold a bundle for 45 minutes and reserve it against the shelter's need with condition expressions. Two claims at the same instant: exactly one wins; the other is offered the nearest equivalent bundle.
+- **Coldest first**: live Open-Meteo forecasts for tonight (lowest temperature, feels-like and visibility), labelled with IMD cold-wave thresholds and fog categories.
+- **Street reports**: volunteers pin people sleeping outside; the report gets needs, weather and a 3-hour expiry.
+- **Handoff codes**: a delivery is confirmed by the shelter's 4-digit code, checked inside the delivery transaction.
+- **Live on the road**: driver location and ETA for shelters, fog warnings, and an "I'm safe" check-in when a driver goes quiet.
+- **Mid-route changes**: if a shelter cuts its need, the newest runs heading there get a one-tap reroute.
+- **Shelter messages in Hinglish** read into structured needs, confirmed by a person.
+- **Donor tracking links**, a **WhatsApp update** button, and an append-only **ledger**.
+
+## Where AWS fits
+
+We built and run it locally; local and deployed builds are judged the same.
+
+- **Cedar** (AWS open source): every API call is authorized against `policies.cedar`. Caretakers change only their own shelter, volunteers act only on their own claims, and a `forbid` policy keeps handoff codes from drivers. Shown in the video: a blocked action and the policy file.
+- **Strands Agents** (AWS open source): the coordinator's dispatcher agent with read-only tools over live data, and the shelter message reader. Model: Ollama locally or **Amazon Bedrock**.
+- **DynamoDB API** via **Amazon DynamoDB local** or **LocalStack**: single-table design, `TransactWriteItems` with condition expressions for claims, runs, reroutes and code-checked deliveries; TTL for expiring street reports.
+- **AWS SAM** (AWS open source): `template.yaml` defines the API Lambda, an EventBridge 5-minute sweeper, DynamoDB, S3 and CloudFront; `sam validate --lint` passes. The laptop server runs the same Lambda router.
+
+## How we know it works
+
+27 automated tests (26 run anywhere, 1 needs LocalStack), including an 8-thread race on one bundle (always exactly one winner), all-or-nothing runs, code-checked delivery, Cedar redaction through the Lambda entrypoint, and 150 random operations with the books checked after every step.
+
+## AI tools used
+
+Claude Code (Anthropic) was the AI coding assistant for research, code, tests and docs. Inside the product, the Strands Agents SDK calls a local Ollama model or Amazon Bedrock.
+
+## What's next
+
+Phone sign-in (Cognito) mapped to Cedar principals, road routing, a WhatsApp bot so shelters can message needs directly, and a pilot with one volunteer group.

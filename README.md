@@ -1,62 +1,58 @@
-# Blanket Run
+# Blanket Run 🧣
 
-**Coldest shelter first. No double claims.**
+**Donated blankets and jackets, delivered to the coldest people first, with no two volunteers chasing the same bundle.**
 
-Blanket Run helps a volunteer group turn a pile of donated blankets and jackets into deliveries that reach the shelters that need them most tonight. Every volunteer sees the same live picture: what each collection point holds, what each shelter has asked for, and which runs are already on the road.
+Built for WeMakeDevs × AWS Builder Center **Winter Hacks** (17–20 December 2026). It runs on a laptop with AWS open source: **Cedar** decides who may do what, **Strands Agents** runs the dispatcher, the **AWS SAM** template and CLI describe and run the Lambda functions, and the data layer speaks the **DynamoDB** API (LocalStack or Amazon DynamoDB local, with an in-memory emulator as the last fallback).
 
-Built for **Winter Hacks** (WeMakeDevs × AWS Builder Center, Dec 17–20, 2026) on AWS Lambda, API Gateway, DynamoDB, EventBridge, Amazon Bedrock, S3 and CloudFront.
+![Volunteer view: a planned run from a collection point to the coldest shelter](docs/screenshot-volunteer.png)
 
-![Volunteer view: a run flagged for redirect mid-route](docs/screenshot-redirect.png)
+## Why this exists
 
-## The problem
+Every winter, Delhi's homeless die of cold. A volunteer NGO, the Centre for Holistic Development, counted about 474 homeless deaths in Delhi between mid-November 2024 and mid-January 2025 (officials disputed the figure). Delhi's shelter board runs close to 200 night shelters, and clothing drives collect thousands of blankets. Goonj, which runs one of India's largest winter clothing campaigns, puts it simply: the cold itself doesn't kill, the lack of warm clothing does. Sources are in [docs/RESEARCH.md](docs/RESEARCH.md).
 
-In a cold snap, donations pile up faster than anyone can sort them. A volunteer WhatsApp group is where it falls apart:
+The blankets exist. The hard part is the last kilometre at 10 PM, coordinated in a WhatsApp group:
 
-- Two drivers turn up at the same drop box for the same bundle. One drives home empty.
-- Three cars head to the shelter that posted first, while a shelter across the river, colder tonight, gets nothing.
-- A shelter gets a delivery from another group, but the volunteer already on the road doesn't hear about it until they arrive.
-- Someone says "I'll take it", then goes quiet, and the bundle sits for the rest of the night.
+- Two people reply "on it" to the same drop box. One shelter gets three cars, a colder one gets none.
+- Someone says "I'll take the jackets" and goes quiet. The jackets sit in a box all night.
+- A shelter gets help from another group, but drivers are already on the way.
+- Nobody knows the delivery actually reached the shelter, or that a volunteer riding in fog got home.
+- People sleeping under a flyover are not on anyone's list.
 
-The brief names the hard part: **keeping stock accurate when two volunteers claim the same bundle, or a shelter's needs change mid-route.** Blanket Run is built around that.
+## What it does
 
-## How it handles the hard part
+| | |
+|---|---|
+| **Plan my run** | Say how you travel (on foot, cycle, scooter, auto, car). The planner picks one collection point and up to three drops that fit your vehicle, coldest first, and explains why: "48 of 60 items fit your car… coldest is Sarai Kale Khan (feels 3.6 °C). About 14 km, 48 min." |
+| **Claim a whole run at once** | Every bundle in the run is claimed in **one DynamoDB transaction**: all of it or none of it. If someone grabs one bundle first, nothing is held and you get a re-plan. |
+| **No double claims** | A claim holds the bundle for 45 minutes and reserves it against that place's need, with condition expressions. Two claims at the same instant: exactly one wins, the other is offered the nearest equivalent bundle. Press **Race two claims** to watch it. |
+| **Coldest first** | Places are ranked by unmet need × tonight's cold, from **live Open-Meteo** hourly forecasts: lowest temperature, lowest *feels-like* temperature and lowest visibility between now and 9 AM. Labels follow IMD thresholds (cold-wave level at ≤ 4 °C, severe at ≤ 2 °C) and IMD fog categories. |
+| **People sleeping outside** | Any volunteer can pin people sleeping in the cold on the map. The report becomes a place with needs (blankets per person, jackets if they have none), counts 1.5× as urgent as a shelter, pulls that spot's weather, and **expires after 3 hours**, because people move. |
+| **Handoff codes** | Each shelter shows its caretaker a 4-digit code for tonight. The driver types it on arrival, so a delivery is *confirmed by the shelter*, not just claimed by the driver. Drivers never see codes. |
+| **Live on the road** | Drivers share live location (or press **Simulate drive** in the demo). Shelters see who is coming and the ETA. If a driver goes quiet for 40 minutes, the coordinator sees "runs gone quiet" and the driver gets an **I'm safe** button. Fog on the route shows a ride-slow warning. |
+| **Mid-route changes** | If a shelter cuts its need while drivers are on the way, the newest runs heading there are flagged with a one-tap **Reroute** to the coldest place that still needs that item. |
+| **Shelter messages** | Caretakers paste a WhatsApp message in Hindi, Hinglish or English ("aaj raat 30 kambal chahiye bachon ke liye, aur 10 sweater"). The Strands agent reads it into structured needs; a rules parser takes over when no model is running. Nothing changes until a person presses Apply. |
+| **Donor tracking** | Logging a donation returns a link (`#track/B-…`) the donor can open to watch their bundle go from drop box to shelter, including the handoff confirmation. |
+| **Coordinator** | Live KPIs, a coldest-first board, an append-only ledger (claims, conflicts, Cedar denials, wrong codes, street reports), a one-tap **WhatsApp update** for the group, and **Ask the dispatcher**, a Strands agent that answers questions with live data. |
 
-| Situation | What Blanket Run does | How |
+Everything updates live: the local server pushes changes to every open screen with Server-Sent Events, and screens fall back to polling every 2 seconds.
+
+## Where AWS fits
+
+The rules say the project must use AWS open source or AWS services, and that local builds are judged like deployed ones. Here is exactly where AWS is in the code, and what you can see on screen.
+
+| AWS piece | What it does here | See it |
 |---|---|---|
-| Two volunteers tap **Claim** on the same bundle at the same moment | Exactly one wins. The other gets told who has it and is offered the three nearest bundles of the same item. | One DynamoDB `TransactWriteItems` call: the bundle must still be `available`, **and** the shelter's open need must cover the quantity. Both conditions pass or nothing is written. |
-| Five volunteers each claim blankets for the same shelter | The shelter is never over-promised. Once its need is covered, new claims are pointed to the next-coldest shelter. | Shelter `open` count is decremented inside the same transaction, with the condition `open >= qty`. |
-| A shelter cuts its need while runs are on the road | The newest runs heading there are flagged, and each driver is offered a one-tap reroute to the coldest shelter that still needs that item. | Shelter writes use an optimistic `version` attribute. Excess pledges are flagged newest-first; reroute is one transaction across both shelters, the claim and the bundle. |
-| A volunteer claims a bundle and goes quiet | After 45 minutes the hold lapses and the bundle returns to stock, with its shelter reservation released. | Claims are leases. An EventBridge rule runs a sweeper Lambda every 5 minutes. Reads also release lapsed leases. |
-| Which shelter first? | Ranked by **unmet need × tonight's cold**. | Tonight's minimum temperature per shelter from Open-Meteo, refreshed by the sweeper. |
-| A shelter sends "aaj raat 30 kambal chahiye bachon ke liye" | It becomes "Child blanket: 0 → 30", shown for a person to confirm before anything changes. | Amazon Bedrock (Converse API), with a rules parser for English and Hinglish as a fallback. |
+| **[Cedar](https://www.cedarpolicy.com/)** (AWS open source, via `cedarpy`) | Every API call is checked against [`policies.cedar`](backend/blanketrun/policies.cedar) before it runs: volunteers act only on their own claims, caretakers change only their own shelter, and a `forbid` policy keeps handoff codes away from drivers. Denials are written to the ledger. | Shelter tab: sign in as one shelter, show another, press Save → "Blocked by a Cedar policy". Coordinator KPI "actions blocked by Cedar". |
+| **[Strands Agents](https://strandsagents.com/)** (AWS open source) | [`agent.py`](backend/blanketrun/agent.py): a dispatcher agent with five read-only tools (tonight's overview, bundles waiting, plan a run, drivers on the road, WhatsApp update). It reads and plans; it never claims or changes anything. The same SDK reads shelter messages in [`parse.py`](backend/blanketrun/parse.py). | Coordinator tab, **Ask the dispatcher**. Needs a model: Ollama on the laptop, or Amazon Bedrock with `AGENT_PROVIDER=bedrock`. |
+| **DynamoDB API** (LocalStack or Amazon DynamoDB local) | Single-table design. `TransactWriteItems` with condition expressions for claims, whole runs, reroutes and deliveries (the code check is a condition: `handoffCode = :code`). Optimistic `version` on shelters, TTL on street reports, cancellation reasons mapped back to "who got there first". | The header shows which backend is live: `localstack`, `dynamodb-local` or `in-memory`. |
+| **[AWS SAM](https://aws.amazon.com/serverless/sam/)** (AWS open source) | [`template.yaml`](template.yaml): API Lambda behind an HTTP API, a sweeper Lambda on a 5-minute EventBridge schedule, DynamoDB with TTL, and S3 + CloudFront for the page. `sam validate --lint` passes. `scripts/sam-local.sh` runs the real Lambda handler in the SAM CLI's local Lambda container (needs Docker; not run on the build machine). | `sam validate --lint` → "valid SAM Template". |
+| **Amazon Bedrock** (optional) | The Strands agent's model on AWS (`apac.amazon.nova-lite-v1:0` by default). Works from a laptop with AWS credentials, no deployment needed. | `AGENT_PROVIDER=bedrock python local_server.py` |
 
-Every change is written to an append-only ledger, so a coordinator can see what happened and when.
+The local server ([`local_server.py`](backend/local_server.py)) calls the same Lambda router (`blanketrun.handler.route`) that API Gateway calls in the cloud, so the code you run locally is the code you would deploy.
 
-## Architecture
+## Run it
 
-```mermaid
-flowchart LR
-  subgraph Browser
-    V[Volunteer] --- SH[Shelter] --- C[Coordinator]
-  end
-  Browser -->|HTTPS| CF[CloudFront]
-  CF -->|/*| S3[(S3: static app)]
-  CF -->|/api/*| APIGW[API Gateway HTTP API]
-  APIGW --> L[Lambda: API]
-  L -->|transactions + conditions| DDB[(DynamoDB: single table)]
-  L -->|Converse| BR[Amazon Bedrock]
-  EB[EventBridge every 5 min] --> SW[Lambda: sweeper]
-  SW --> DDB
-  SW -->|tonight's lows| OM[Open-Meteo]
-```
-
-- **Single table** (`pk`, `sk`): `POINT#`, `BUNDLE#`, `SHELTER#`, `CLAIM#` items, a `META/SEQ` counter, and `EVT` ledger items with a 7-day TTL.
-- **Live sync**: every write bumps the sequence counter. Clients poll `/api/state?since=<seq>` every 2.5 s and get a tiny "unchanged" reply when nothing moved.
-- **Same code everywhere**: the local server calls the exact Lambda router. Only the DynamoDB endpoint differs.
-
-More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Run it locally (no AWS account needed)
+You need Python 3.12.
 
 ```bash
 cd backend
@@ -64,63 +60,63 @@ pip install -r requirements-dev.txt
 python local_server.py          # http://localhost:8787
 ```
 
-Local mode uses an in-memory DynamoDB (moto). Try this:
+The server looks for a local DynamoDB and says which one it found:
 
-1. **Volunteer** tab: type a name, claim a bundle, mark it picked up.
-2. **Shelter** tab: pick that shelter and lower its need. Back on the Volunteer tab, the run turns red with a reroute offer.
-3. **Coordinator** tab: press **⚡ Race two claims**. Two claims hit one bundle at the same instant; one wins, one is offered alternatives.
+1. **LocalStack** on `localhost:4566`: `docker compose up -d` (LocalStack images since March 2026 ask for a free auth token in `.env`).
+2. **Amazon DynamoDB local** on `localhost:8000`: `scripts/dynamodb-local.ps1` or `scripts/dynamodb-local.sh` (needs Java 17+, no Docker, no account).
+3. Otherwise an **in-memory emulator** (moto), so the app always opens. The header says `in-memory`.
 
-To use Bedrock locally: `USE_BEDROCK=1 python local_server.py` (needs AWS credentials with Bedrock model access).
+Options: `RESET=1` reseeds the demo data, `WEATHER=sample` keeps the seeded cold-wave readings instead of live Open-Meteo (useful offline, or to show a cold-wave night), `BACKEND=dynamodb-local` refuses to fall back.
 
-## Deploy to AWS
-
-You need AWS credentials (`aws login` or `aws configure`), Node 18+, and Bedrock model access for the model below in your region.
+**Turn on the agent** (optional). Either install [Ollama](https://ollama.com) and `ollama pull qwen2.5:3b`, or use Amazon Bedrock:
 
 ```bash
-./scripts/deploy.sh             # or scripts\deploy.ps1 on Windows
+AGENT_PROVIDER=bedrock AWS_REGION=ap-south-1 python local_server.py   # needs AWS credentials with Bedrock access
 ```
 
-This bootstraps CDK, deploys the `BlanketRun` stack to `ap-south-1` (Mumbai), and prints `AppUrl`. Change the model with `npx cdk deploy -c bedrockModelId=<id>`. If Bedrock is not enabled, message reading falls back to the rules parser and says so in the UI.
+Without a model, the dispatcher says how to start one, and the message reader uses its rules parser.
 
-Cost on the free tier is close to zero for a demo: on-demand DynamoDB, Lambda, an HTTP API, and one CloudFront distribution. `npx cdk destroy` removes everything.
+**Deploy** (optional, not needed to judge): `scripts/deploy.sh` runs `sam validate --lint`, `sam build`, `sam deploy`, then uploads `frontend/` to the bucket.
 
-## Tests
+## Try this in 3 minutes
 
-```bash
-cd backend && python -m pytest -q
-```
+1. **Volunteer** tab: type a name, pick *Car*, press **Plan my run**, then **Claim whole run**. Press **Picked up all**, then **Simulate drive**: the dot moves on the map and the shelter's ETA counts down.
+2. **Shelter** tab: sign in as that shelter. Its handoff code is on screen. Back on the Volunteer tab, enter a wrong code (rejected, logged), then the right one: "Delivered and confirmed".
+3. Still in **Shelter**: choose a *different* shelter under *Showing* and press **Save** on a need. Cedar blocks it.
+4. **Volunteer** → **Report people in the cold**, click the map, send. A pulsing red spot appears with tonight's feels-like temperature, for every open screen.
+5. **Coordinator**: **Race two claims** (one wins, one is offered another bundle), **Copy WhatsApp update**, log a donation and open its tracking link.
 
-16 tests run the real DynamoDB code paths against moto, including:
+## How we know it works
 
-- 8 threads claiming one bundle at the same instant, 5 rounds: always exactly one winner.
-- A shelter can never be over-promised.
-- A need cut mid-route flags the newest run, and the reroute balances both shelters' books.
-- A lapsed hold returns stock, and the late volunteer can no longer pick up.
-- 150 random operations (claims, pickups, deliveries, releases, need changes, reroutes, clock jumps), with the books checked after every step: each shelter's `pledged`, `delivered` and `open` must equal what the claims say, and no bundle may have two holders.
-- The Lambda HTTP entry point, end to end.
+`cd backend && python -m pytest -q` runs 27 tests against the real DynamoDB code paths (26 run anywhere; one needs LocalStack and is skipped without it):
 
-## Repository
-
-```
-backend/blanketrun/   service.py (claims, leases, redirects), handler.py (Lambda), parse.py (Bedrock + rules), weather.py, seed.py
-backend/tests/        moto-backed tests
-backend/local_server.py
-frontend/             index.html, app.js, style.css (Leaflet map, no build step)
-infra/                AWS CDK stack (TypeScript)
-docs/                 architecture, demo script, submission text, blog draft
-```
+- an 8-thread race on one bundle, five rounds: always exactly one winner;
+- whole runs are all-or-nothing, and bundles to the same place merge into one reservation;
+- a shelter can never be over-pledged; a need cut mid-route flags and reroutes the newest run;
+- deliveries need the shelter's code; drivers never receive codes (Cedar, through the Lambda entrypoint);
+- street reports derive needs from people and expire; overdue drivers are flagged until they check in;
+- 150 random operations (claims, runs, street reports, pickups, deliveries, releases, need changes, reroutes, clock jumps), checking after **every** step that every place's pledged, delivered and open counts match its claims exactly.
 
 ## Honest limits
 
-- Demo data: Delhi collection points and shelters with illustrative names, not real partners.
-- Volunteers identify by name only. A real rollout would add Amazon Cognito sign-in (phone OTP) so a claim can't be acted on by someone typing the same name.
-- Polling every 2.5 s is enough for a volunteer group. A city-wide rollout would move to API Gateway WebSockets.
-- Distances are straight-line, not road routes.
+- Distances are straight-line × 1.35, not road routing. ETAs are estimates.
+- Identity is a demo header (`x-actor: volunteer:Asha`). In production it would come from a sign-in (for example a Cognito JWT authorizer on the HTTP API) and feed the same Cedar check.
+- "Cold-wave level" is a label for one place's forecast using IMD's temperature thresholds, not an IMD declaration (which also needs departures from normal, two stations and two days).
+- Street reports can be wrong or stale; that is why they expire after 3 hours.
+- Server push (SSE) is local only. Behind API Gateway the page polls every 2 seconds.
+- Not deployed for this submission: `template.yaml` passes `sam validate --lint`, but `sam build` and `sam deploy` were not run.
+- On this machine the agent was tested only in its no-model path: there was no disk space for a local model. With Ollama or Bedrock it calls the same tools the tests exercise.
 
-## Disclosure
+## Repo map
 
-AI coding assistants (Claude Code) were used to help write this project. All code was written during the hackathon window.
+```
+backend/blanketrun/   service.py (claims, runs, codes, street, ledger), handler.py (Lambda router + Cedar),
+                      authz.py + policies.cedar, agent.py (Strands), parse.py, weather.py, seed.py, db.py
+backend/local_server.py   laptop server: same router, SSE push, 5-minute sweeper
+backend/tests/        27 tests
+frontend/             one page, Leaflet map, no build step
+template.yaml         AWS SAM: Lambda, HTTP API, EventBridge schedule, DynamoDB, S3 + CloudFront
+docs/                 ARCHITECTURE.md, RESEARCH.md, DEMO_SCRIPT.md, SUBMISSION.md
+```
 
-## License
-
-MIT
+Built with Claude Code (Anthropic) as the AI coding assistant. MIT licence.

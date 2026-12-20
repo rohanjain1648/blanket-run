@@ -1,13 +1,29 @@
 # Demo video script (under 3 minutes)
 
-Record at 1440×860. Press **Reset demo** before you start. Open two browser windows side by side for the race moment if you like, though the Race button does it in one.
+The rules say the video must **show** AWS in use, not just name it. The AWS moments are marked **[AWS]**.
+
+## Before you record
+
+1. Start a local DynamoDB if you can: `scripts/dynamodb-local.ps1` (Java) or `docker compose up -d` (LocalStack). Then `cd backend && python local_server.py`. Keep the terminal visible for a second: its first lines say which data store and which agent model it found.
+2. For a cold-wave night on screen, start with `WEATHER=sample` (seeded readings, labelled "sample weather"). Without it you get tonight's live Open-Meteo forecast, labelled "Open-Meteo". Either is fine; say which one you show.
+3. If you have a model, start it first (Ollama with `qwen2.5:3b`, or `AGENT_PROVIDER=bedrock` with AWS credentials). If not, skip the agent beat; the rest stands on its own.
+4. Press **Reset demo** in the Coordinator tab. Browser at 1440×900. Close other tabs.
+
+## Script
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00–0:20 | Coordinator tab, map of Delhi with shelters coloured by tonight's low | "It's 4 degrees in Delhi tonight. Donated blankets are sitting in drop boxes, and night shelters are asking for them in a WhatsApp group. Blanket Run turns that pile into deliveries that reach the coldest shelter first, without two volunteers chasing the same bundle." |
-| 0:20–0:45 | Volunteer tab. Type "Asha". Point to a bundle; the dropdown lists shelters, coldest unmet need first. Claim. | "Asha picks a bundle. The list is ranked by unmet need times tonight's cold, pulled live from Open-Meteo. When she claims, it's held for 45 minutes and reserved against that shelter's need, so nobody else can take it." |
-| 0:45–1:15 | Coordinator tab, **⚡ Race two claims**. Two cards: one green, one red with an alternative. | "This is the hard part. Two volunteers tap claim on the same bundle in the same millisecond. One DynamoDB transaction checks that the bundle is still free and the shelter still needs it. Exactly one wins. The other is told who has it and gets the nearest equivalent bundle. No double trips." |
-| 1:15–1:50 | Volunteer tab: Asha marks Picked up. Shelter tab: same shelter, lower Adult blanket need to 0, Save. Back to Volunteer: the run card turns red with a reroute offer; the map line turns red. Click **Reroute**. | "Now the shelter gets blankets from another group, so it cuts its need while Asha is on the road. Her run is flagged immediately, with a suggestion: the coldest shelter that still needs exactly this. One tap, and both shelters' books are rebalanced in one transaction." |
-| 1:50–2:15 | Shelter tab, paste "aaj raat 30 kambal chahiye bachon ke liye aur 10 sweater", Read message. Preview shows changes. Apply. | "Shelters don't fill forms at midnight. They paste a message, in Hindi or English. Amazon Bedrock reads it into structured needs, and a person confirms before anything changes." |
-| 2:15–2:40 | Coordinator: KPIs, shelter board, ledger scrolling. | "Coordinators see what was delivered, what's on the road, and every conflict that was stopped, in an append-only ledger. A sweeper on EventBridge returns forgotten holds to stock every five minutes." |
-| 2:40–2:55 | Architecture diagram from the README | "It runs on CloudFront, API Gateway, Lambda, DynamoDB, EventBridge and Bedrock, all from one CDK stack, with 16 tests including an eight-way race and 150 random operations that check the books after every step. Blanket Run: coldest shelter first, no double claims." |
+| 0:00–0:15 | Volunteer tab, the map of Delhi. Point at the header banner (coldest place tonight). | "Last winter a Delhi NGO counted around 470 homeless deaths from the cold in eight weeks. The blankets exist; they sit in drop boxes while a WhatsApp group tries to coordinate. Blanket Run gets them to the coldest people first." |
+| 0:15–0:45 | Type a name, choose **Car**, press **Plan my run**. The purple route appears. Press **Claim whole run**. | "I say I have a car. The planner fills it from one drop box, up to three stops, coldest first, and tells me why. Claiming the run is one DynamoDB transaction: every bundle or none, so no one sets out for half a run." |
+| 0:45–1:05 | **Picked up all**, then **Simulate drive**. Switch to **Shelter** tab signed in as that shelter: "Coming your way", ETA counting down, the 4-digit code. | "On the road, my position is live. The shelter sees who is coming and when. The caretaker has tonight's handoff code." |
+| 1:05–1:25 | Back on Volunteer: type a wrong code → rejected. Type the right code → "Delivered and confirmed". | "On arrival I need that code. A wrong code changes nothing; the right one confirms delivery in the same transaction. A delivery is confirmed by the shelter, not just claimed by the driver." |
+| 1:25–1:50 **[AWS]** | Shelter tab: set *Showing* to a different shelter, press **Save** on a need → "Blocked by a Cedar policy". Then show `backend/blanketrun/policies.cedar` in the editor for three seconds (the `forbid` rule on codes). | "Who may do what is decided by Cedar, AWS's open source policy language. Caretakers change only their own shelter. A forbid rule keeps codes away from drivers, which is why the volunteer screen never showed one. Every denial goes to the ledger." |
+| 1:50–2:10 | Volunteer: **Report people in the cold**, click under a flyover on the map, 4 people, 2 children, send. The pulsing red spot appears with its feels-like temperature. | "People sleeping outside aren't on anyone's list. Any volunteer can pin them. It pulls that spot's weather, counts as more urgent than a shelter, and expires in three hours, because people move." |
+| 2:10–2:30 | Coordinator: **Race two claims** (green and red cards), KPIs, ledger. | "Two volunteers tap the same bundle in the same instant. Condition expressions let exactly one win; the other is offered the nearest equivalent bundle. Every conflict, denial and wrong code is in the ledger." |
+| 2:30–2:45 **[AWS]** | Coordinator: **Ask the dispatcher** → "Most urgent?" The answer and "Tools used: …" appear. *(If no model: show the terminal running `sam validate --lint` → "valid SAM Template" instead.)* | "The dispatcher is a Strands Agents agent, also AWS open source. It answers with live data through read-only tools; it never claims anything itself." *(Or: "The same Lambda code deploys with this AWS SAM template: functions, schedule, DynamoDB, CloudFront.")* |
+| 2:45–2:58 | Terminal banner (data store), then the map. | "It runs on a laptop with AWS open source: Cedar, Strands Agents, AWS SAM and the DynamoDB API through DynamoDB local or LocalStack, with 27 tests that check the books after every step. Blanket Run: coldest first, no double claims." |
+
+## Tips
+
+- Say "AWS" while the AWS thing is on screen; the judges look for it.
+- If something fails live, press **Reset demo** and cut. Keep it under 3:00; upload as public or unlisted on YouTube.

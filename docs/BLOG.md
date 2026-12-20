@@ -1,47 +1,39 @@
-# Two volunteers, one bundle: building Blanket Run on DynamoDB transactions
+# Two volunteers, one bundle: building Blanket Run with DynamoDB transactions and Cedar
 
 *A Winter Hacks build for the AWS Builder Center.*
 
-At 9 PM on a cold December night, a volunteer group's WhatsApp chat is where winter relief either works or falls apart. Someone posts "Lajpat Nagar box has 20 blankets". Two people reply "on it" within the same minute. A shelter that posted first gets three cars; one across the river, colder tonight, gets none. Someone says "I'll take the jackets" and then goes quiet.
+At 9 PM on a cold December night, a volunteer group's WhatsApp chat is where winter relief either works or falls apart. Someone posts "Lajpat Nagar box has 20 blankets". Two people reply "on it" within the same minute. A shelter that posted first gets three cars; one across the river, colder tonight, gets none. Someone says "I'll take the jackets" and goes quiet. And the family sleeping under the flyover is on nobody's list.
 
-Blanket Run is my answer to one question: how do you keep the stock accurate when two volunteers claim the same bundle, or a shelter's needs change while a run is on the road?
+Blanket Run is a live dispatch board for that night. Here is what made it work.
 
-## The core move: one transaction, two conditions
+## One transaction, all the conditions
 
-A claim is not only "this bundle is mine". It is also "this shelter will get these 10 blankets". Both have to be true together, or neither.
+A claim is not only "this bundle is mine". It is also "this shelter will get these 10 blankets". Both must be true together, or neither. DynamoDB's `TransactWriteItems` does it in one call: set the bundle to `claimed` only if it is still `available`; move 10 from the shelter's open need to pledged only if at least 10 are open; create the claim only if it does not exist. If two volunteers press Claim at the same instant, one transaction passes and the other fails, and the cancellation reasons say which condition failed, so the loser hears "Asha claimed B-101 first; B-102 at the same box has the same item."
 
-DynamoDB's `TransactWriteItems` makes that one call:
+A **whole run** (a car's worth of bundles to up to three places) is the same idea, bigger: every bundle, every destination and every claim in one transaction. One catch: a transaction may touch each item only once, so bundles going to the same shelter are merged into a single update that reserves several items at once.
 
-1. Set the bundle to `claimed`, **only if** it is still `available`.
-2. Subtract 10 from the shelter's open need for that item, **only if** the open need is at least 10.
-3. Create the claim, **only if** it doesn't already exist.
+**Delivery** carries the shelter's handoff code as a condition: `handoffCode = :code`. A wrong code fails the transaction and nothing moves. The delivery is confirmed by the shelter, not just claimed by the driver.
 
-If two volunteers press Claim at the same instant, DynamoDB serialises the transactions. One passes; the other fails on condition 1. Because the failure reasons come back in order, the API knows *why* it failed and can be helpful: "Asha claimed B-101 first. B-102 at the same drop box has the same item."
+## Who may do what: Cedar
 
-I tested it with eight threads released by a barrier, all claiming the same bundle, five rounds in a row: always exactly one winner.
+Handoff codes only mean something if drivers can't see them. Rather than sprinkle `if role == ...` through the code, every route asks Cedar, AWS's open source policy language. Volunteers act only on their own claims (`resource.volunteer == principal.name`). Caretakers change only their own shelter. And one `forbid` policy, which wins over any `permit`, keeps codes away from volunteers. The state endpoint asks Cedar per shelter whether this actor may view the code and blanks it if not. Denials go to the ledger, so a coordinator can see someone trying.
 
-## When the shelter changes its mind
+## Coldest first, from real weather
 
-Shelters get help from more than one group. When a shelter lowers its need while drivers are already on the way, Blanket Run:
+Ranking is unmet need × coldness, using tonight's lowest *feels-like* temperature from Open-Meteo (wind chill matters if you sleep outside). Labels use IMD's thresholds: cold-wave level at 4 °C, severe at 2 °C. Visibility gives fog categories, which show drivers a ride-slow warning. People reported sleeping outside count one and a half times as urgent as a shelter, and the report expires after three hours, because people move.
 
-- updates the shelter with an optimistic `version` check, so two coordinators can't overwrite each other;
-- works out how much is now over-promised;
-- flags the newest runs heading there, enough to cover the excess, with a suggestion: the coldest shelter that still needs exactly that item.
+## Leases and check-ins
 
-The driver sees a red card and a Reroute button. Rerouting is a four-item transaction: the claim, the old shelter (version check), the new shelter (`open >= qty`) and the bundle.
+"I'll take it" without a deadline is how bundles get stranded, so every claim is a 45-minute hold, released by a sweeper every five minutes. Once a driver is on the road, the risk flips: if their position hasn't moved for 40 minutes, the coordinator sees "runs gone quiet" and the driver gets an "I'm safe" button.
 
-## Leases, not promises
+## An agent that reads, never acts
 
-"I'll take it" without a deadline is how bundles get stranded. Every claim is a 45-minute lease. An EventBridge rule runs a sweeper Lambda every five minutes; it returns lapsed bundles to stock and gives the reservation back to the shelter. The same sweeper refreshes each shelter's minimum temperature for tonight from Open-Meteo, which feeds the ranking: unmet need × how cold it will get.
-
-## Reading messages, not forms
-
-Nobody at a shelter fills a form at midnight. They send "aaj raat 30 kambal chahiye bachon ke liye aur 10 sweater". Amazon Bedrock's Converse API turns that into `child blanket +30, adult jacket +10`, using a strict prompt that allows only known item keys and never invents quantities. The change is shown as "0 → 30" and saved only when a person presses Apply. If Bedrock is unavailable, a small rules parser that knows Hinglish and Hindi number words takes over.
+The coordinator can ask a Strands Agents dispatcher "which place needs help most urgently, and why?" or "what should a car at Karol Bagh take?" Its five tools only read and plan. Claiming, delivering and changing needs stay with people. The same SDK reads shelter messages like "aaj raat 30 kambal chahiye bachon ke liye", and a rules parser that knows Hindi number words takes over when no model is running.
 
 ## Checking the books
 
-The test I trust most does 150 random operations (claims, pickups, deliveries, releases, need changes, reroutes and clock jumps) and after every one checks that each shelter's `pledged`, `delivered` and `open` counts match its claims exactly, and that no bundle has two holders. It guards the subtle cases, such as a volunteer releasing a claim after the shelter cut its need: done naively, that would put stock back into "open" that the shelter no longer wants.
+The test I trust most does 150 random operations (claims, whole runs, street reports, pickups, deliveries with codes, releases, need changes, reroutes and clock jumps) and after every one checks that each place's pledged, delivered and open counts match its claims exactly, and that no bundle has two holders.
 
 ## Stack
 
-CloudFront and S3 for the app, API Gateway HTTP API, two Python Lambdas, one DynamoDB table, EventBridge, Bedrock, all from one CDK stack. The local server runs the same Lambda router against an in-memory DynamoDB, so anyone can try it without an AWS account.
+Python on Lambda behind an HTTP API, one DynamoDB table, an EventBridge sweeper, S3 and CloudFront, all in one AWS SAM template. On a laptop the same router runs against DynamoDB local or LocalStack, with Server-Sent Events pushing every change to every open screen.
