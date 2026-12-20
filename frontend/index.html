@@ -3,146 +3,261 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Blanket Run</title>
-<meta name="description" content="Turn donated blankets and jackets into deliveries that reach the coldest people first.">
+<title>Blanket Run: donated blankets to the coldest people first</title>
+<meta name="description" content="A live dispatch board for winter clothing drives. Volunteers claim a run, shelters confirm every handoff with a code, and the coldest place is always served first.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧣</text></svg>">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="landing.css">
+<script>
+  // Old donor links pointed at the board's root; send them to the board.
+  if (/^#track\//.test(location.hash)) location.replace("app.html" + location.hash);
+</script>
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <span class="logo" aria-hidden="true">🧣</span>
-    <div>
-      <h1>Blanket Run</h1>
-      <p class="tag">Coldest first. No double claims.</p>
-    </div>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top"><span aria-hidden="true">🧣</span> Blanket Run</a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#aws">Built on AWS</a>
+    </nav>
+    <a class="pill-btn dark small" href="app.html">Open the live board</a>
   </div>
-  <div class="tonight" id="tonight" aria-live="polite"></div>
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-view="volunteer" class="active">Volunteer</button>
-    <button role="tab" data-view="shelter">Shelter</button>
-    <button role="tab" data-view="coord">Coordinator</button>
-  </nav>
-  <div class="live" id="live" title="Live updates"><span class="dot"></span><span id="liveText">connecting</span></div>
 </header>
 
-<main class="layout">
-  <section class="mapwrap">
-    <div id="map"></div>
-    <div class="legend">
-      <span><i class="lg pt"></i>Collection point</span>
-      <span><i class="lg sh"></i>Shelter (colour = feels-like tonight)</span>
-      <span><i class="lg st"></i>People sleeping outside</span>
-      <span><i class="lg run"></i>Run</span>
-      <span><i class="lg redir"></i>Needs redirect</span>
-      <span><i class="lg plan"></i>Planned run</span>
+<main id="top">
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap hero-copy">
+      <h1>Every donated blanket, to the coldest person first</h1>
+      <p class="lede">A live dispatch board for winter clothing drives. Volunteers claim a run, shelters confirm each handoff with a code, and nobody drives to an empty drop box.</p>
+      <div class="ctas">
+        <a class="pill-btn warm" href="app.html">Open the live board</a>
+        <a class="pill-btn light" href="#how">See how a run works</a>
+      </div>
+      <p class="tonight" id="tonight" hidden></p>
     </div>
-    <div class="mapnote hidden" id="mapNote">Click the map where you saw them</div>
+
+    <svg class="scene" viewBox="0 0 1440 380" preserveAspectRatio="xMidYMax slice" role="img" aria-label="A scooter carrying blankets drives past a flyover toward a lit night shelter">
+      <defs>
+        <pattern id="stripe" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(90)">
+          <rect width="10" height="10" fill="#e5484d"/><rect width="4" height="10" fill="#f47a7e"/>
+        </pattern>
+      </defs>
+      <!-- moon -->
+      <circle cx="1240" cy="120" r="30" fill="#fff" opacity=".9"/>
+      <circle cx="1253" cy="113" r="26" fill="#e3eefb"/>
+      <!-- far skyline -->
+      <g fill="#cddcf0">
+        <rect x="0" y="210" width="90" height="120" rx="4"/><rect x="100" y="180" width="60" height="150" rx="4"/>
+        <rect x="170" y="225" width="80" height="105" rx="4"/>
+        <!-- India Gate style arch -->
+        <path d="M300 330 V170 h22 v-14 h96 v14 h22 V330 h-48 V250 a22 22 0 0 0 -44 0 V330 Z"/>
+        <rect x="470" y="200" width="70" height="130" rx="4"/><rect x="550" y="160" width="46" height="170" rx="4"/>
+        <rect x="610" y="215" width="90" height="115" rx="4"/>
+        <rect x="900" y="190" width="70" height="140" rx="4"/><rect x="980" y="225" width="60" height="105" rx="4"/>
+        <rect x="1300" y="200" width="80" height="130" rx="4"/><rect x="1390" y="170" width="60" height="160" rx="4"/>
+      </g>
+      <!-- fog bands -->
+      <g fill="#fff">
+        <rect x="-40" y="238" width="620" height="26" rx="13" opacity=".7"/>
+        <rect x="380" y="268" width="560" height="22" rx="11" opacity=".55"/>
+        <rect x="1000" y="250" width="520" height="24" rx="12" opacity=".65"/>
+      </g>
+      <!-- flyover with someone sleeping under it -->
+      <g>
+        <rect x="560" y="226" width="380" height="18" rx="6" fill="#a9bcd6"/>
+        <rect x="600" y="244" width="16" height="72" fill="#b9cae0"/><rect x="884" y="244" width="16" height="72" fill="#b9cae0"/>
+        <rect x="690" y="300" width="74" height="16" rx="8" fill="url(#stripe)"/>
+        <circle cx="770" cy="304" r="9" fill="#5a6a84"/>
+        <g class="beacon"><circle cx="727" cy="276" r="9" fill="#e5484d"/><circle cx="727" cy="276" r="16" fill="none" stroke="#e5484d" stroke-width="2" opacity=".45"/></g>
+      </g>
+      <!-- night shelter -->
+      <g transform="translate(1080 214)">
+        <path d="M0 50 L80 0 L160 50 Z" fill="#6a4fe0"/>
+        <rect x="12" y="50" width="136" height="88" fill="#fff"/>
+        <rect x="64" y="88" width="32" height="50" rx="4" fill="#16213a"/>
+        <rect class="win" x="28" y="68" width="24" height="22" rx="3" fill="#ffb23f"/>
+        <rect class="win" x="108" y="68" width="24" height="22" rx="3" fill="#ffb23f"/>
+      </g>
+      <!-- road -->
+      <rect x="0" y="316" width="1440" height="64" fill="#f8fbfe"/>
+      <path d="M0 350 H1440" stroke="#d3dceb" stroke-width="4" stroke-dasharray="26 22"/>
+      <!-- scooter with blankets -->
+      <g class="scooter">
+        <g transform="translate(0 246)">
+          <!-- blankets stacked on the back -->
+          <rect x="2" y="2" width="44" height="13" rx="6" fill="#6a4fe0"/>
+          <rect x="0" y="15" width="48" height="13" rx="6" fill="#ffb23f"/>
+          <rect x="3" y="28" width="44" height="13" rx="6" fill="url(#stripe)"/>
+          <!-- rider -->
+          <path d="M56 46 L62 14 Q66 4 76 8 L84 30 L96 44" fill="none" stroke="#2f7fe0" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="70" cy="-2" r="11" fill="#16213a"/>
+          <path d="M84 22 L104 30" stroke="#2f7fe0" stroke-width="8" stroke-linecap="round"/>
+          <!-- scooter body -->
+          <path d="M6 56 Q8 42 30 42 L92 42 L104 12 L112 12 L120 52 Q122 62 112 64 L12 64 Q4 64 6 56 Z" fill="#ff9020"/>
+          <circle cx="24" cy="66" r="14" fill="#16213a"/><circle cx="24" cy="66" r="5" fill="#fff"/>
+          <circle cx="110" cy="66" r="14" fill="#16213a"/><circle cx="110" cy="66" r="5" fill="#fff"/>
+          <circle cx="118" cy="30" r="5" fill="#fff6d6"/>
+        </g>
+      </g>
+    </svg>
   </section>
 
-  <section class="panel">
-    <!-- VOLUNTEER -->
-    <div class="view" id="view-volunteer">
-      <div class="whoami">
-        <div><label for="volName">You are</label><input id="volName" placeholder="Your name" maxlength="40" autocomplete="name"></div>
-        <div><label for="vehicle">Travelling by</label><select id="vehicle"></select></div>
-      </div>
-      <div class="row gap">
-        <button class="btn warm grow" id="planBtn">✨ Plan my run</button>
-        <button class="btn ghost" id="reportBtn" title="Report people sleeping in the cold">🛏️ Report people in the cold</button>
-      </div>
-      <div id="planOut"></div>
-      <div id="reportForm" class="card hidden">
-        <div class="title">Someone is sleeping in the cold</div>
-        <p class="hint">Pin the place on the map (or use your location). The report expires after 3 hours, because people move.</p>
-        <div class="grid2">
-          <div><label for="rpPeople">People</label><input id="rpPeople" type="number" min="1" max="50" value="2"></div>
-          <div><label for="rpKids">Of them, children</label><input id="rpKids" type="number" min="0" max="50" value="0"></div>
-        </div>
-        <label for="rpPlace">Landmark</label><input id="rpPlace" maxlength="60" placeholder="e.g. Under the Moolchand flyover">
-        <label class="check"><input type="checkbox" id="rpJackets"> They have no warm clothes either</label>
-        <div class="row gap"><button class="btn ghost small" id="rpHere">📍 Use my location</button><span class="sub" id="rpWhere">No location yet</span></div>
-        <div class="row gap"><button class="btn warm small" id="rpSend" disabled>Send report</button><button class="btn ghost small" id="rpCancel">Cancel</button></div>
-      </div>
-      <h2>My runs</h2>
-      <div id="myRuns" class="stack"></div>
-      <label class="check share"><input type="checkbox" id="shareLoc"> Share my live location while I'm on a run</label>
-      <h2>Bundles waiting for a driver</h2>
-      <p class="hint">A claim holds a bundle for <b id="leaseMins">45</b> minutes and reserves it against that place's need, so nobody else can take it.</p>
-      <div id="bundleList" class="stack"></div>
+  <!-- WHY -->
+  <section class="why">
+    <div class="wrap why-in">
+      <p class="big-quote">Last winter, one Delhi NGO counted about 474 homeless deaths in eight weeks. The blankets existed. They sat in drop boxes while a WhatsApp group tried to work out who was going where.</p>
+      <ul class="fails">
+        <li>Two volunteers drive to the same drop box.</li>
+        <li>"I'll take the jackets" is followed by silence.</li>
+        <li>A shelter's needs change mid-drive.</li>
+        <li>Nobody confirms anything arrived.</li>
+        <li>People under flyovers are on no list at all.</li>
+      </ul>
     </div>
+  </section>
 
-    <!-- SHELTER -->
-    <div class="view hidden" id="view-shelter">
-      <div class="grid2">
-        <div><label for="caretakerOf">Signed in as caretaker of</label><select id="caretakerOf"></select></div>
-        <div><label for="shelterPick">Showing</label><select id="shelterPick"></select></div>
-      </div>
-      <div id="shelterHead"></div>
-      <div id="codeBox"></div>
-      <h2>Coming your way</h2>
-      <div id="incoming" class="stack"></div>
-      <h2>What you need tonight</h2>
-      <table class="needs" id="needsTable"></table>
-      <h2>Paste a message instead</h2>
-      <p class="hint">WhatsApp-style, Hindi or English. We read it and show what would change. Nothing is saved until you press Apply.</p>
-      <textarea id="msg" rows="3" placeholder="e.g. Aaj raat 30 kambal chahiye bachon ke liye, aur 10 sweater"></textarea>
-      <button id="parseBtn" class="btn">Read message</button>
-      <div id="parsePreview"></div>
-    </div>
+  <!-- FEATURES -->
+  <section class="features" id="features">
+    <div class="wrap">
+      <h2 class="section-h">One board for drivers, shelters and coordinators</h2>
+      <p class="section-sub">Everyone sees the same map and the same numbers, and every change reaches every open screen within a second.</p>
 
-    <!-- COORDINATOR -->
-    <div class="view hidden" id="view-coord">
-      <div class="kpis" id="kpis"></div>
-      <div class="actions">
-        <button id="raceBtn" class="btn warm" title="Two volunteers claim the same bundle at the same instant">⚡ Race two claims</button>
-        <button id="digestBtn" class="btn">📋 Copy WhatsApp update</button>
-        <button id="weatherBtn" class="btn ghost">Refresh tonight's weather</button>
-        <button id="resetBtn" class="btn ghost">Reset demo</button>
-      </div>
-      <div id="raceOut"></div>
-      <div id="stack" class="stackline" aria-label="What this runs on"></div>
-      <div class="card agent">
-        <div class="row"><div class="grow"><div class="title">Ask the dispatcher</div><div class="sub" id="agentStatus">Strands Agents · checking model…</div></div></div>
-        <div class="chips">
-          <button class="chip" data-q="Which place needs help most urgently right now, and why?">Most urgent?</button>
-          <button class="chip" data-q="Vikram has a car at Karol Bagh. What run should he do?">Run for a car at Karol Bagh</button>
-          <button class="chip" data-q="Is anyone on the road overdue or in fog?">Anyone at risk?</button>
-          <button class="chip" data-q="Write a short WhatsApp message in Hinglish asking for drivers tonight.">Hinglish appeal</button>
+      <article class="feat">
+        <div class="feat-art blob-sky"><img src="img/plan.webp" alt="A planned car run with three stops, coldest first" loading="lazy" width="1120" height="760"></div>
+        <div class="feat-copy">
+          <h3>Plan a run that fits your vehicle</h3>
+          <p>Say you have a scooter or a car. The planner fills it from one drop box, picks up to three stops by how cold they are tonight, and tells you why in one sentence.</p>
+          <ul class="checks">
+            <li>On foot, cycle, scooter, auto or car</li>
+            <li>The whole run is claimed at once, or not at all</li>
+            <li>A claim holds the bundles for 45 minutes</li>
+          </ul>
         </div>
-        <div class="row gap"><input id="agentQ" maxlength="300" placeholder="e.g. What should a scooter at Lajpat Nagar take?"><button class="btn" id="agentAsk">Ask</button></div>
-        <div id="agentOut"></div>
+      </article>
+
+      <article class="feat flip">
+        <div class="feat-art blob-violet"><img src="img/cold.webp" alt="Shelters ranked by tonight's feels-like temperature" loading="lazy" width="1120" height="760"></div>
+        <div class="feat-copy">
+          <h3>Coldest place first, from tonight's forecast</h3>
+          <p>Each place is ranked by what it still needs and how cold it will feel there before 9 AM, using live Open-Meteo readings for that exact spot.</p>
+          <ul class="checks">
+            <li>Cold-wave labels follow IMD thresholds</li>
+            <li>Drivers get a warning before dense fog</li>
+            <li>A quiet driver gets an "I'm safe" check-in</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="feat">
+        <div class="feat-art blob-mint"><img src="img/code.webp" alt="A shelter's handoff code and an incoming delivery with its arrival time" loading="lazy" width="1120" height="760"></div>
+        <div class="feat-copy">
+          <h3>Shelters confirm every handoff</h3>
+          <p>The caretaker sees who is coming and when, and holds tonight's four-digit code. The driver enters it on arrival, and a wrong code changes nothing.</p>
+          <ul class="checks">
+            <li>Drivers never see the code</li>
+            <li>Needs can be pasted as a WhatsApp message, in Hindi or English</li>
+            <li>Donors follow their bundle to the shelter's door</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="feat flip">
+        <div class="feat-art blob-rose"><img src="img/street.webp" alt="A report of people sleeping under a flyover, pinned on the map" loading="lazy" width="1120" height="760"></div>
+        <div class="feat-copy">
+          <h3>People sleeping outside get counted too</h3>
+          <p>Any volunteer can pin people they pass in the cold. The pin gets its own weather, goes to the top of the list, and expires after three hours, because people move.</p>
+          <ul class="checks">
+            <li>Needs worked out from the people counted</li>
+            <li>Children and missing warm clothes noted</li>
+            <li>Shown to every driver straight away</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="feat">
+        <div class="feat-art blob-sun"><img src="img/race.webp" alt="Two volunteers claim the same bundle; one wins and one is offered another" loading="lazy" width="1120" height="760"></div>
+        <div class="feat-copy">
+          <h3>No two volunteers chase the same bundle</h3>
+          <p>When two people tap the same bundle at the same moment, exactly one gets it, and the other is offered the nearest bundle like it. Coordinators see it all in the ledger.</p>
+          <ul class="checks">
+            <li>Live totals for the night</li>
+            <li>A one-tap update for the WhatsApp group</li>
+            <li>An assistant that answers from live data</li>
+          </ul>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- HOW -->
+  <section class="how" id="how">
+    <div class="wrap">
+      <h2 class="section-h">How a run works</h2>
+      <ol class="steps">
+        <li><span class="n">1</span><h3>Claim</h3><p>Plan a run or pick a bundle. It's yours for 45 minutes and nobody else can take it.</p></li>
+        <li><span class="n">2</span><h3>Pick up</h3><p>Collect from the drop box and tap Picked up. The shelter sees you coming.</p></li>
+        <li><span class="n">3</span><h3>Drive</h3><p>Share your location if you like. If the shelter's needs change, you're offered the next coldest place.</p></li>
+        <li><span class="n">4</span><h3>Hand over</h3><p>Enter the caretaker's code. The delivery is confirmed, and the donor sees it.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- AWS -->
+  <section class="aws" id="aws">
+    <div class="wrap">
+      <h2 class="section-h">Built on AWS open source</h2>
+      <p class="section-sub">Runs on a laptop for the demo, and deploys to AWS with one template.</p>
+      <div class="aws-grid">
+        <div class="aws-card"><h3>Cedar</h3><p>Every request is checked against a policy file. Caretakers change only their own shelter, and drivers never see codes.</p></div>
+        <div class="aws-card"><h3>Amazon DynamoDB</h3><p>Claims, runs and deliveries are single transactions with conditions, so the counts can't drift or double up.</p></div>
+        <div class="aws-card"><h3>Strands Agents</h3><p>The coordinator's assistant reads live data through five read-only tools, on Amazon Bedrock or a local model.</p></div>
+        <div class="aws-card"><h3>AWS SAM</h3><p>One template for the API on Lambda, a five-minute sweeper, the table, and the site on S3 and CloudFront.</p></div>
       </div>
-      <h2>Coldest unmet need first</h2>
-      <div id="shelterBoard" class="stack"></div>
-      <h2>Log a donation</h2>
-      <form id="intake" class="intake">
-        <select id="inPoint" aria-label="Collection point"></select>
-        <select id="inItem" aria-label="Item"></select>
-        <input id="inQty" type="number" min="1" max="500" value="10" aria-label="Quantity">
-        <input id="inDonor" maxlength="40" placeholder="Donor (optional)" aria-label="Donor">
-        <button class="btn">Add bundle</button>
-      </form>
-      <div id="intakeOut"></div>
-      <h2>Ledger</h2>
-      <ol id="ledger" class="ledger"></ol>
+      <p class="proof">28 automated tests check the books after every step, including real races on DynamoDB local.</p>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="cta">
+    <div class="wrap cta-in">
+      <h2>Tonight's board is open</h2>
+      <p>Pick a name and a vehicle, and plan your first run.</p>
+      <a class="pill-btn warm big" href="app.html">Open the live board</a>
     </div>
   </section>
 </main>
 
-<div id="trackView" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="trackTitle">
-  <div class="sheet">
-    <button class="btn ghost small close" id="trackClose" aria-label="Close">✕</button>
-    <div id="trackBody"></div>
+<footer class="foot">
+  <div class="wrap foot-in">
+    <span><span aria-hidden="true">🧣</span> Blanket Run, built for Winter Hacks 2026</span>
+    <a href="https://github.com/rohanjain1648/blanket-run">Source on GitHub</a>
   </div>
-</div>
+</footer>
 
-<div id="toasts" class="toasts" aria-live="polite"></div>
-
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js"></script>
+<script>
+  // A live reading from the board itself: the coldest place right now and what is waiting.
+  (async () => {
+    try {
+      const r = await fetch("/api/state");
+      if (!r.ok) return;
+      const s = await r.json();
+      const places = (s.shelters || []).filter((p) => !p.expired && (p.feelsMinC ?? p.minTempC) != null);
+      if (!places.length) return;
+      const t = (p) => p.feelsMinC ?? p.minTempC;
+      const coldest = places.reduce((a, b) => (t(b) < t(a) ? b : a));
+      const waiting = (s.bundles || []).filter((b) => b.status === "available").reduce((n, b) => n + (b.qty || 0), 0);
+      const el = document.getElementById("tonight");
+      el.innerHTML = `<span class="live-dot" aria-hidden="true"></span> Live now: it will feel like <b>${t(coldest).toFixed(1)} °C</b> at ${coldest.name.replace(/[<>&]/g, "")} tonight` +
+        (waiting ? `, and <b>${waiting}</b> items are waiting for a driver.` : ".");
+      el.hidden = false;
+    } catch { /* the page works without the live line */ }
+  })();
+</script>
 </body>
 </html>

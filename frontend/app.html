@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blanket Run</title>
+<meta name="description" content="Turn donated blankets and jackets into deliveries that reach the coldest people first.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧣</text></svg>">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./" title="About Blanket Run">
+    <span class="logo" aria-hidden="true">🧣</span>
+    <div>
+      <h1>Blanket Run</h1>
+      <p class="tag">Coldest first. No double claims.</p>
+    </div>
+  </a>
+  <div class="tonight" id="tonight" aria-live="polite"></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-view="volunteer" class="active">Volunteer</button>
+    <button role="tab" data-view="shelter">Shelter</button>
+    <button role="tab" data-view="coord">Coordinator</button>
+  </nav>
+  <div class="live" id="live" title="Live updates"><span class="dot"></span><span id="liveText">connecting</span></div>
+</header>
+
+<main class="layout">
+  <section class="mapwrap">
+    <div id="map"></div>
+    <div class="legend">
+      <span><i class="lg pt"></i>Collection point</span>
+      <span><i class="lg sh"></i>Shelter (colour = feels-like tonight)</span>
+      <span><i class="lg st"></i>People sleeping outside</span>
+      <span><i class="lg run"></i>Run</span>
+      <span><i class="lg redir"></i>Needs redirect</span>
+      <span><i class="lg plan"></i>Planned run</span>
+    </div>
+    <div class="mapnote hidden" id="mapNote">Click the map where you saw them</div>
+  </section>
+
+  <section class="panel">
+    <!-- VOLUNTEER -->
+    <div class="view" id="view-volunteer">
+      <div class="whoami">
+        <div><label for="volName">You are</label><input id="volName" placeholder="Your name" maxlength="40" autocomplete="name"></div>
+        <div><label for="vehicle">Travelling by</label><select id="vehicle"></select></div>
+      </div>
+      <div class="row gap">
+        <button class="btn warm grow" id="planBtn">✨ Plan my run</button>
+        <button class="btn ghost" id="reportBtn" title="Report people sleeping in the cold">🛏️ Report people in the cold</button>
+      </div>
+      <div id="planOut"></div>
+      <div id="reportForm" class="card hidden">
+        <div class="title">Someone is sleeping in the cold</div>
+        <p class="hint">Pin the place on the map (or use your location). The report expires after 3 hours, because people move.</p>
+        <div class="grid2">
+          <div><label for="rpPeople">People</label><input id="rpPeople" type="number" min="1" max="50" value="2"></div>
+          <div><label for="rpKids">Of them, children</label><input id="rpKids" type="number" min="0" max="50" value="0"></div>
+        </div>
+        <label for="rpPlace">Landmark</label><input id="rpPlace" maxlength="60" placeholder="e.g. Under the Moolchand flyover">
+        <label class="check"><input type="checkbox" id="rpJackets"> They have no warm clothes either</label>
+        <div class="row gap"><button class="btn ghost small" id="rpHere">📍 Use my location</button><span class="sub" id="rpWhere">No location yet</span></div>
+        <div class="row gap"><button class="btn warm small" id="rpSend" disabled>Send report</button><button class="btn ghost small" id="rpCancel">Cancel</button></div>
+      </div>
+      <h2>My runs</h2>
+      <div id="myRuns" class="stack"></div>
+      <label class="check share"><input type="checkbox" id="shareLoc"> Share my live location while I'm on a run</label>
+      <h2>Bundles waiting for a driver</h2>
+      <p class="hint">A claim holds a bundle for <b id="leaseMins">45</b> minutes and reserves it against that place's need, so nobody else can take it.</p>
+      <div id="bundleList" class="stack"></div>
+    </div>
+
+    <!-- SHELTER -->
+    <div class="view hidden" id="view-shelter">
+      <div class="grid2">
+        <div><label for="caretakerOf">Signed in as caretaker of</label><select id="caretakerOf"></select></div>
+        <div><label for="shelterPick">Showing</label><select id="shelterPick"></select></div>
+      </div>
+      <div id="shelterHead"></div>
+      <div id="codeBox"></div>
+      <h2>Coming your way</h2>
+      <div id="incoming" class="stack"></div>
+      <h2>What you need tonight</h2>
+      <table class="needs" id="needsTable"></table>
+      <h2>Paste a message instead</h2>
+      <p class="hint">WhatsApp-style, Hindi or English. We read it and show what would change. Nothing is saved until you press Apply.</p>
+      <textarea id="msg" rows="3" placeholder="e.g. Aaj raat 30 kambal chahiye bachon ke liye, aur 10 sweater"></textarea>
+      <button id="parseBtn" class="btn">Read message</button>
+      <div id="parsePreview"></div>
+    </div>
+
+    <!-- COORDINATOR -->
+    <div class="view hidden" id="view-coord">
+      <div class="kpis" id="kpis"></div>
+      <div class="actions">
+        <button id="raceBtn" class="btn warm" title="Two volunteers claim the same bundle at the same instant">⚡ Race two claims</button>
+        <button id="digestBtn" class="btn">📋 Copy WhatsApp update</button>
+        <button id="weatherBtn" class="btn ghost">Refresh tonight's weather</button>
+        <button id="resetBtn" class="btn ghost">Reset demo</button>
+      </div>
+      <div id="raceOut"></div>
+      <div id="stack" class="stackline" aria-label="What this runs on"></div>
+      <div class="card agent">
+        <div class="row"><div class="grow"><div class="title">Ask the dispatcher</div><div class="sub" id="agentStatus">Strands Agents · checking model…</div></div></div>
+        <div class="chips">
+          <button class="chip" data-q="Which place needs help most urgently right now, and why?">Most urgent?</button>
+          <button class="chip" data-q="Vikram has a car at Karol Bagh. What run should he do?">Run for a car at Karol Bagh</button>
+          <button class="chip" data-q="Is anyone on the road overdue or in fog?">Anyone at risk?</button>
+          <button class="chip" data-q="Write a short WhatsApp message in Hinglish asking for drivers tonight.">Hinglish appeal</button>
+        </div>
+        <div class="row gap"><input id="agentQ" maxlength="300" placeholder="e.g. What should a scooter at Lajpat Nagar take?"><button class="btn" id="agentAsk">Ask</button></div>
+        <div id="agentOut"></div>
+      </div>
+      <h2>Coldest unmet need first</h2>
+      <div id="shelterBoard" class="stack"></div>
+      <h2>Log a donation</h2>
+      <form id="intake" class="intake">
+        <select id="inPoint" aria-label="Collection point"></select>
+        <select id="inItem" aria-label="Item"></select>
+        <input id="inQty" type="number" min="1" max="500" value="10" aria-label="Quantity">
+        <input id="inDonor" maxlength="40" placeholder="Donor (optional)" aria-label="Donor">
+        <button class="btn">Add bundle</button>
+      </form>
+      <div id="intakeOut"></div>
+      <h2>Ledger</h2>
+      <ol id="ledger" class="ledger"></ol>
+    </div>
+  </section>
+</main>
+
+<div id="trackView" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="trackTitle">
+  <div class="sheet">
+    <button class="btn ghost small close" id="trackClose" aria-label="Close">✕</button>
+    <div id="trackBody"></div>
+  </div>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="app.js"></script>
+</body>
+</html>

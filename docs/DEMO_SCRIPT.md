@@ -12,13 +12,13 @@ The rules say the video must **show** AWS in use, not just name it. The AWS mome
    ```
 3. **Pick the weather.** For a cold-wave night on screen, start the server with `WEATHER=sample`; the header says "sample weather". Without it, you get tonight's live Open-Meteo forecast, and the header says "Open-Meteo". Say which one you're showing.
 4. **Agent (optional).** If you have a model, start it first: Ollama with `qwen2.5:3b`, or set `AGENT_PROVIDER=bedrock` with AWS credentials. Without one, use the fallback beat at 2:30.
-5. **Prepare the screen.** Open `backend/blanketrun/policies.cedar` in your editor, ready to switch to. In the browser, open the Coordinator tab and press **Reset demo**. Set the window to 1440×900 and close other tabs.
+5. **Prepare the screen.** Open `backend/blanketrun/policies.cedar` in your editor, ready to switch to. In the browser, open http://localhost:8787/app.html, go to the Coordinator tab and press **Reset demo**. Then open http://localhost:8787 (the landing page) in the same tab so the video starts there. Set the window to 1440×900 and close other tabs.
 
 ## Script
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00–0:15 | Volunteer tab, map of Delhi. Point at the header banner (coldest place tonight, cold-wave and fog labels). | "Last winter a Delhi NGO counted about 474 homeless deaths from the cold in eight weeks. The blankets exist. They sit in drop boxes while a WhatsApp group tries to coordinate. Blanket Run gets them to the coldest people first." |
+| 0:00–0:15 | Landing page: the scooter drives in and the live line reads tonight's coldest place. Scroll once to the 474 paragraph, then press **Open the live board**. | "Last winter a Delhi NGO counted about 474 homeless deaths from the cold in eight weeks. The blankets exist. They sit in drop boxes while a WhatsApp group tries to coordinate. Blanket Run gets them to the coldest people first." |
 | 0:15–0:40 | Type a name, choose **Car**, press **Plan my run**. Read the one-line reason; the purple route appears. Press **Claim whole run**. | "I say I have a car. The planner fills it from one drop box, up to three stops, coldest first, and tells me why. Claiming is one DynamoDB transaction: every bundle or none, so nobody sets out for half a run." |
 | 0:40–0:55 **[AWS]** | Show the terminal for two seconds: *data: Amazon DynamoDB local*. Back to the browser; point at `dynamodb-local` in the header. | "That transaction just ran on Amazon DynamoDB local, AWS's own DynamoDB engine, on this laptop." |
 | 0:55–1:10 | **Picked up all**, then **Simulate drive**. Switch to the **Shelter** tab, signed in as that shelter: *Coming your way* with a live arrival time, and the 4-digit handoff code. | "On the road, my position is live. The shelter sees who is coming and when. The caretaker has tonight's code." |

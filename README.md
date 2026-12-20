@@ -355,7 +355,7 @@ ollama pull qwen2.5:3b                # then restart local_server.py
 AGENT_PROVIDER=bedrock AWS_REGION=ap-south-1 python local_server.py
 ```
 
-Open http://localhost:8787 in two browser windows, for example one as a volunteer and one as a shelter, to watch changes arrive live.
+Open http://localhost:8787 for the landing page, or go straight to the live board at http://localhost:8787/app.html. Open the board in two browser windows, for example one as a volunteer and one as a shelter, to watch changes arrive live.
 
 ### Try this in 3 minutes
 
@@ -496,7 +496,7 @@ blanket-run/
 │   ├── tests/test_service.py
 │   ├── requirements.txt     # Lambda packages (cedarpy, strands-agents)
 │   └── requirements-dev.txt # + boto3, moto, pytest
-├── frontend/                # index.html, app.js, style.css; Leaflet map, no build step
+├── frontend/                # index.html + landing.css (landing page), app.html + app.js + style.css (live board), img/; no build step
 ├── template.yaml            # AWS SAM
 ├── docker-compose.yml       # LocalStack
 ├── env.local.json           # environment for sam local

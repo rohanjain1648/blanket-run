@@ -113,7 +113,7 @@ const point = (id) => S.points.find((p) => p.id === id);
 const target = (id) => S.shelters.find((s) => s.id === id);
 const ITEMS = () => S.items;
 const feels = (s) => s?.feelsMinC ?? s?.minTempC;
-const tempColour = (t) => (t == null ? "#7cc4ff" : t <= 2 ? "#d17bff" : t <= 4 ? "#b388ff" : t <= 7 ? "#8f9bff" : "#7cc4ff");
+const tempColour = (t) => (t == null ? "#4c9bf5" : t <= 2 ? "#a04df0" : t <= 4 ? "#7d5cf0" : t <= 7 ? "#5d7cf2" : "#4c9bf5");
 function km(a, b) {
   const R = 6371, r = (x) => (x * Math.PI) / 180;
   const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
@@ -139,7 +139,7 @@ const kindIcon = (t) => (t?.kind === "street" ? "🛏️" : "🏠");
 // ---------- map ----------
 const map = L.map("map", { zoomControl: true }).setView([28.64, 77.22], 11);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: "&copy; OpenStreetMap contributors", maxZoom: 18, className: "night-tiles",
+  attribution: "&copy; OpenStreetMap contributors", maxZoom: 18, className: "soft-tiles",
 }).addTo(map);
 const layer = L.layerGroup().addTo(map);
 const planLayer = L.layerGroup().addTo(map);
@@ -167,7 +167,7 @@ function drawMap() {
   for (const c of S.claims.filter(live)) {
     const p = point(c.pointId), t = target(c.shelterId);
     if (!p || !t) continue;
-    L.polyline([[p.lat, p.lng], [t.lat, t.lng]], { color: c.redirect ? "#ff6b6b" : "#ffb347", weight: c.volunteer === me() ? 4 : 2.5, dashArray: "6 7", opacity: 0.85 })
+    L.polyline([[p.lat, p.lng], [t.lat, t.lng]], { color: c.redirect ? "#e5484d" : "#ff9020", weight: c.volunteer === me() ? 4 : 2.5, dashArray: "6 7", opacity: 0.85 })
       .bindTooltip(`${esc(c.volunteer)}: ${c.qty} × ${ITEMS()[c.item]}`).addTo(layer);
     if (c.lastLat != null) {
       const eta = etaMin(c);
@@ -181,7 +181,7 @@ function drawPlan() {
   planLayer.clearLayers();
   if (!plan || !plan.path) return;
   const pts = plan.path.map((p) => [p.lat, p.lng]);
-  L.polyline(pts, { color: "#c9a7ff", weight: 5, opacity: 0.9, dashArray: "2 9", lineCap: "round" }).addTo(planLayer);
+  L.polyline(pts, { color: "#6a4fe0", weight: 5, opacity: 0.9, dashArray: "2 9", lineCap: "round" }).addTo(planLayer);
   pts.slice(1).forEach((p, i) => L.marker(p, { icon: L.divIcon({ className: "", html: `<div class="pin step">${i === 0 ? "P" : i}</div>`, iconSize: [22, 22] }) }).addTo(planLayer));
   map.fitBounds(L.latLngBounds(pts).pad(0.25));
 }
@@ -478,7 +478,7 @@ function simulate(gid) {
     step += 1;
     const f = step / steps;
     const pos = { lat: from.lat + (to.lat - from.lat) * f, lng: from.lng + (to.lng - from.lng) * f };
-    await Promise.all(inRun().map((c) => api(`/api/claims/${c.id}/location`, pos).catch(() => {})));
+    await Promise.all(inRun().map((c) => api(`/api/claims/${c.id}/location`, pos, actor("volunteer")).catch(() => {})));
     if (step >= steps) {
       clearInterval(sims[gid]); delete sims[gid];
       toast(`Arrived at ${esc(to.name)}. ${to.kind === "street" ? "Hand the bundles over, then press Handed over." : "Ask the caretaker for tonight's handoff code."}`, "good", 6000);
@@ -515,7 +515,7 @@ $("#shareLoc").addEventListener("change", (ev) => {
     if (Date.now() - lastSent < 10000 || !S) return;
     lastSent = Date.now();
     for (const c of S.claims.filter((x) => x.volunteer === me() && x.status === "picked")) {
-      api(`/api/claims/${c.id}/location`, myPos).catch(() => {});
+      api(`/api/claims/${c.id}/location`, myPos, actor("volunteer")).catch(() => {});
     }
   }, () => { toast("Location permission was refused", "bad"); ev.target.checked = false; }, { enableHighAccuracy: true });
 });
