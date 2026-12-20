@@ -19,7 +19,7 @@ Parameters:
     Type: String
     Default: "1"
     AllowedValues: ["0", "1"]
-    Description: "1 keeps the race and reset demo endpoints on. Set 0 for a real night."
+    Description: "1 keeps the demo reset endpoint on. Set 0 for a real night."
   DynamoDbEndpoint:
     Type: String
     Default: ""
