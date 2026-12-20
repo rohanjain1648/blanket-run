@@ -3,7 +3,7 @@
   --night-2: #142038;
   --night-3: #1c2b49;
   --frost: #dbe7f5;
-  --mute: #8ea3c0;
+  --mute: #a3b5cf;
   --line: #263a5e;
   --warm: #ffb347;
   --warm-2: #ff8a3d;
@@ -139,9 +139,9 @@ textarea { resize: vertical; margin-bottom: 8px; }
 .race .card.lose { border-color: var(--bad); }
 
 .toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 2000; max-width: 380px; }
-.toast { background: var(--night-3); border: 1px solid var(--line); border-left: 4px solid var(--warm); padding: 10px 12px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
-.toast.bad { border-left-color: var(--bad); }
-.toast.good { border-left-color: var(--ok); }
+.toast { background: var(--night-3); border: 1px solid var(--line); padding: 10px 12px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
+.toast.bad { border-color: var(--bad); }
+.toast.good { border-color: var(--ok); }
 .toast .alts { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 
 @media (max-width: 900px) {
