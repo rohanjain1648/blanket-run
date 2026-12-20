@@ -36,7 +36,7 @@ We built and run it locally; local and deployed builds are judged the same.
 
 ## How we know it works
 
-27 automated tests (26 run anywhere, 1 needs LocalStack), including an 8-thread race on one bundle (always exactly one winner), all-or-nothing runs, code-checked delivery, Cedar redaction through the Lambda entrypoint, and 150 random operations with the books checked after every step.
+28 automated tests (26 on an in-memory emulator, plus the hardest cases repeated on Amazon DynamoDB local, and on LocalStack when it is running), including an 8-thread race on one bundle (always exactly one winner), racing whole runs, code-checked delivery, Cedar redaction through the Lambda entrypoint, and 150 random operations with the books checked after every step.
 
 ## AI tools used
 

@@ -422,47 +422,92 @@ def test_lambda_http_entrypoint_with_cedar(env):
     assert handler.http(_ev("GET", "/api/nope"), None)["statusCode"] == 404
 
 
-# ---------- optional: the same service against LocalStack ----------
+# ---------- optional: the same service against a real local DynamoDB ----------
+# Runs against whichever is up: LocalStack (docker compose up -d) on :4566 and/or
+# Amazon DynamoDB local (scripts/dynamodb-local) on :8000. Skipped when neither is running.
 
-def _localstack():
-    import urllib.request
-
+def _reachable(endpoint):
     try:
-        with urllib.request.urlopen("http://localhost:4566/_localstack/health", timeout=1) as resp:
-            return json.loads(resp.read()).get("services", {}).get("dynamodb") in ("available", "running")
+        client = boto3.client(
+            "dynamodb", endpoint_url=endpoint, region_name="ap-south-1", aws_access_key_id="test", aws_secret_access_key="test",
+            config=__import__("botocore.config", fromlist=["Config"]).Config(connect_timeout=1, read_timeout=3, retries={"max_attempts": 0}),
+        )
+        client.list_tables(Limit=1)
+        return True
     except Exception:
         return False
 
 
-@pytest.mark.skipif(not _localstack(), reason="LocalStack is not running (docker compose up -d)")
-def test_localstack_race_and_books():
+REAL_DYNAMODB = [
+    pytest.param("http://localhost:4566", id="localstack",
+                 marks=pytest.mark.skipif(not _reachable("http://localhost:4566"), reason="LocalStack is not running")),
+    pytest.param("http://localhost:8000", id="dynamodb-local",
+                 marks=pytest.mark.skipif(not _reachable("http://localhost:8000"), reason="DynamoDB local is not running")),
+]
+
+
+@pytest.fixture
+def real_svc(request):
     import uuid
 
     from blanketrun.db import ensure_table
 
-    ddb = boto3.resource("dynamodb", endpoint_url="http://localhost:4566", aws_access_key_id="test", aws_secret_access_key="test", region_name="ap-south-1")
+    ddb = boto3.resource("dynamodb", endpoint_url=request.param, aws_access_key_id="test", aws_secret_access_key="test", region_name="ap-south-1")
     table = ensure_table(ddb, "BlanketRunTest" + uuid.uuid4().hex[:6])
+    seeding.seed(table)
     try:
-        seeding.seed(table)
-        svc = Service(table)  # no lock: LocalStack's DynamoDB serialises transactions itself
-        gate = threading.Barrier(6)
-        wins, losses, errors = [], [], []
-
-        def go(n):
-            gate.wait()
-            try:
-                svc.claim("B-201", "S3", f"vol{n}")
-                wins.append(n)
-            except Conflict:
-                losses.append(n)
-            except Exception as exc:
-                errors.append(repr(exc))
-
-        threads = [threading.Thread(target=go, args=(n,)) for n in range(6)]
-        [t.start() for t in threads]
-        [t.join() for t in threads]
-        assert not errors, errors
-        assert len(wins) == 1 and len(losses) == 5
-        check_invariants(svc)
+        yield Service(table)  # no lock: a real DynamoDB serialises conflicting transactions itself
     finally:
         table.delete()
+
+
+def _race(n, fn):
+    gate = threading.Barrier(n)
+    wins, losses, errors = [], [], []
+
+    def go(i):
+        gate.wait()
+        try:
+            fn(i)
+            wins.append(i)
+        except Conflict:
+            losses.append(i)
+        except Exception as exc:
+            errors.append(repr(exc))
+
+    threads = [threading.Thread(target=go, args=(i,)) for i in range(n)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not errors, errors
+    return wins, losses
+
+
+@pytest.mark.parametrize("real_svc", REAL_DYNAMODB, indirect=True)
+def test_real_dynamodb_race_runs_and_codes(real_svc):
+    svc = real_svc
+    # six volunteers, one bundle, same instant: exactly one wins
+    wins, losses = _race(6, lambda i: svc.claim("B-201", "S3", f"vol{i}"))
+    assert len(wins) == 1 and len(losses) == 5
+    check_invariants(svc)
+
+    # two drivers claim overlapping whole runs at the same instant: one run, all or nothing
+    plan = svc.plan_run("car", point_id="P4")
+    legs = [{"bundleId": l["bundleId"], "shelterId": l["shelterId"]} for l in plan["legs"]]
+    assert len(legs) >= 2
+    wins, losses = _race(2, lambda i: svc.claim_run(f"driver{i}", "car", legs))
+    assert len(wins) == 1 and len(losses) == 1
+    winner = f"driver{wins[0]}"
+    held = [c for c in svc.snapshot()["claims"] if c["volunteer"] == winner and c["status"] == "active"]
+    assert len(held) == len(legs)
+    check_invariants(svc)
+
+    # delivery is confirmed only with the shelter's code, inside the transaction
+    c = next(x for x in held if shelter(svc, x["shelterId"]).get("kind", "shelter") != "street")
+    svc.pickup(c["id"], winner)
+    target = shelter(svc, c["shelterId"])
+    with pytest.raises(Conflict):
+        svc.deliver(c["id"], winner, "0000" if target["handoffCode"] != "0000" else "1111")
+    assert bundle(svc, c["bundleId"])["status"] == "picked"
+    svc.deliver(c["id"], winner, target["handoffCode"])
+    assert bundle(svc, c["bundleId"])["status"] == "delivered"
+    check_invariants(svc)

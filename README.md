@@ -44,7 +44,7 @@ The rules say the project must use AWS open source or AWS services, and that loc
 |---|---|---|
 | **[Cedar](https://www.cedarpolicy.com/)** (AWS open source, via `cedarpy`) | Every API call is checked against [`policies.cedar`](backend/blanketrun/policies.cedar) before it runs: volunteers act only on their own claims, caretakers change only their own shelter, and a `forbid` policy keeps handoff codes away from drivers. Denials are written to the ledger. | Shelter tab: sign in as one shelter, show another, press Save → "Blocked by a Cedar policy". Coordinator KPI "actions blocked by Cedar". |
 | **[Strands Agents](https://strandsagents.com/)** (AWS open source) | [`agent.py`](backend/blanketrun/agent.py): a dispatcher agent with five read-only tools (tonight's overview, bundles waiting, plan a run, drivers on the road, WhatsApp update). It reads and plans; it never claims or changes anything. The same SDK reads shelter messages in [`parse.py`](backend/blanketrun/parse.py). | Coordinator tab, **Ask the dispatcher**. Needs a model: Ollama on the laptop, or Amazon Bedrock with `AGENT_PROVIDER=bedrock`. |
-| **DynamoDB API** (LocalStack or Amazon DynamoDB local) | Single-table design. `TransactWriteItems` with condition expressions for claims, whole runs, reroutes and deliveries (the code check is a condition: `handoffCode = :code`). Optimistic `version` on shelters, TTL on street reports, cancellation reasons mapped back to "who got there first". | The header shows which backend is live: `localstack`, `dynamodb-local` or `in-memory`. |
+| **DynamoDB API** (LocalStack or Amazon DynamoDB local) | Single-table design. `TransactWriteItems` with condition expressions for claims, whole runs, reroutes and deliveries (the code check is a condition: `handoffCode = :code`). Optimistic `version` on shelters, TTL on street reports, cancellation reasons mapped back to "who got there first". | The header shows which backend is live: `localstack`, `dynamodb-local` or `in-memory`. Verified end to end on Amazon DynamoDB local 3.3.2. |
 | **[AWS SAM](https://aws.amazon.com/serverless/sam/)** (AWS open source) | [`template.yaml`](template.yaml): API Lambda behind an HTTP API, a sweeper Lambda on a 5-minute EventBridge schedule, DynamoDB with TTL, and S3 + CloudFront for the page. `sam validate --lint` passes. `scripts/sam-local.sh` runs the real Lambda handler in the SAM CLI's local Lambda container (needs Docker; not run on the build machine). | `sam validate --lint` → "valid SAM Template". |
 | **Amazon Bedrock** (optional) | The Strands agent's model on AWS (`apac.amazon.nova-lite-v1:0` by default). Works from a laptop with AWS credentials, no deployment needed. | `AGENT_PROVIDER=bedrock python local_server.py` |
 
@@ -88,14 +88,15 @@ Without a model, the dispatcher says how to start one, and the message reader us
 
 ## How we know it works
 
-`cd backend && python -m pytest -q` runs 27 tests against the real DynamoDB code paths (26 run anywhere; one needs LocalStack and is skipped without it):
+`cd backend && python -m pytest -q` runs 28 tests. 26 run anywhere (on the in-memory emulator); the other two repeat the hardest cases on a real local DynamoDB, one each for LocalStack and Amazon DynamoDB local, and are skipped when that one isn't running. The DynamoDB local run passes on the build machine (LocalStack was not run there).
 
 - an 8-thread race on one bundle, five rounds: always exactly one winner;
 - whole runs are all-or-nothing, and bundles to the same place merge into one reservation;
 - a shelter can never be over-pledged; a need cut mid-route flags and reroutes the newest run;
 - deliveries need the shelter's code; drivers never receive codes (Cedar, through the Lambda entrypoint);
 - street reports derive needs from people and expire; overdue drivers are flagged until they check in;
-- 150 random operations (claims, runs, street reports, pickups, deliveries, releases, need changes, reroutes, clock jumps), checking after **every** step that every place's pledged, delivered and open counts match its claims exactly.
+- 150 random operations (claims, runs, street reports, pickups, deliveries, releases, need changes, reroutes, clock jumps), checking after **every** step that every place's pledged, delivered and open counts match its claims exactly;
+- on Amazon DynamoDB local: six volunteers racing for one bundle and two drivers racing for overlapping whole runs (exactly one winner each), then a wrong code rejected and the right one accepted.
 
 ## Honest limits
 
@@ -113,7 +114,7 @@ Without a model, the dispatcher says how to start one, and the message reader us
 backend/blanketrun/   service.py (claims, runs, codes, street, ledger), handler.py (Lambda router + Cedar),
                       authz.py + policies.cedar, agent.py (Strands), parse.py, weather.py, seed.py, db.py
 backend/local_server.py   laptop server: same router, SSE push, 5-minute sweeper
-backend/tests/        27 tests
+backend/tests/        28 tests
 frontend/             one page, Leaflet map, no build step
 template.yaml         AWS SAM: Lambda, HTTP API, EventBridge schedule, DynamoDB, S3 + CloudFront
 docs/                 ARCHITECTURE.md, RESEARCH.md, DEMO_SCRIPT.md, SUBMISSION.md
