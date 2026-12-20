@@ -1,0 +1,9 @@
+node_modules/
+cdk.out/
+__pycache__/
+.pytest_cache/
+*.pyc
+.remember/
+.playwright-mcp/
+infra/dist/
+.impeccable/

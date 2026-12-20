@@ -1,0 +1,13 @@
+# Demo video script (under 3 minutes)
+
+Record at 1440×860. Press **Reset demo** before you start. Open two browser windows side by side for the race moment if you like, though the Race button does it in one.
+
+| Time | On screen | Say |
+|---|---|---|
+| 0:00–0:20 | Coordinator tab, map of Delhi with shelters coloured by tonight's low | "It's 4 degrees in Delhi tonight. Donated blankets are sitting in drop boxes, and night shelters are asking for them in a WhatsApp group. Blanket Run turns that pile into deliveries that reach the coldest shelter first, without two volunteers chasing the same bundle." |
+| 0:20–0:45 | Volunteer tab. Type "Asha". Point to a bundle; the dropdown lists shelters, coldest unmet need first. Claim. | "Asha picks a bundle. The list is ranked by unmet need times tonight's cold, pulled live from Open-Meteo. When she claims, it's held for 45 minutes and reserved against that shelter's need, so nobody else can take it." |
+| 0:45–1:15 | Coordinator tab, **⚡ Race two claims**. Two cards: one green, one red with an alternative. | "This is the hard part. Two volunteers tap claim on the same bundle in the same millisecond. One DynamoDB transaction checks that the bundle is still free and the shelter still needs it. Exactly one wins. The other is told who has it and gets the nearest equivalent bundle. No double trips." |
+| 1:15–1:50 | Volunteer tab: Asha marks Picked up. Shelter tab: same shelter, lower Adult blanket need to 0, Save. Back to Volunteer: the run card turns red with a reroute offer; the map line turns red. Click **Reroute**. | "Now the shelter gets blankets from another group, so it cuts its need while Asha is on the road. Her run is flagged immediately, with a suggestion: the coldest shelter that still needs exactly this. One tap, and both shelters' books are rebalanced in one transaction." |
+| 1:50–2:15 | Shelter tab, paste "aaj raat 30 kambal chahiye bachon ke liye aur 10 sweater", Read message. Preview shows changes. Apply. | "Shelters don't fill forms at midnight. They paste a message, in Hindi or English. Amazon Bedrock reads it into structured needs, and a person confirms before anything changes." |
+| 2:15–2:40 | Coordinator: KPIs, shelter board, ledger scrolling. | "Coordinators see what was delivered, what's on the road, and every conflict that was stopped, in an append-only ledger. A sweeper on EventBridge returns forgotten holds to stock every five minutes." |
+| 2:40–2:55 | Architecture diagram from the README | "It runs on CloudFront, API Gateway, Lambda, DynamoDB, EventBridge and Bedrock, all from one CDK stack, with 16 tests including an eight-way race and 150 random operations that check the books after every step. Blanket Run: coldest shelter first, no double claims." |

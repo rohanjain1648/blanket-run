@@ -1,0 +1,9 @@
+{
+  "name": "blanket-run-infra",
+  "version": "1.0.0",
+  "private": true,
+  "bin": { "blanket-run": "bin/app.js" },
+  "scripts": { "build": "tsc", "synth": "cdk synth", "deploy": "cdk deploy --require-approval never" },
+  "devDependencies": { "@types/node": "^22.0.0", "aws-cdk": "^2.1100.0", "ts-node": "^10.9.2", "typescript": "^5.6.0" },
+  "dependencies": { "aws-cdk-lib": "^2.230.0", "constructs": "^10.4.0" }
+}
