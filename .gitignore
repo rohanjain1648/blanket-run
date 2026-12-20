@@ -9,3 +9,8 @@ samconfig.toml
 .impeccable/
 .dynamodb-local/
 node_modules/
+
+# demo recordings (upload to YouTube, not git)
+*.mp4
+*.webm
+full-run-claude-marks.txt
