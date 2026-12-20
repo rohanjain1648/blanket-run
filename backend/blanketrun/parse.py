@@ -68,45 +68,50 @@ def _parse_clause(clause, items):
 
 SYSTEM = (
     "You read messages from winter night shelters in India asking for warm clothing. "
-    "Messages may mix Hindi and English. Return only JSON: "
-    '{"items": {<item>: <int>}, "mode": "add" | "set", "note": "<short English summary>"}. '
+    "Messages may mix Hindi and English. Reply with only one JSON object and nothing else: "
+    '{"items": {"<item>": <int>}, "mode": "add" or "set", "note": "<short English summary>"}. '
     f"Allowed items: {', '.join(ITEMS)}. Use *_child for children or babies, *_adult otherwise. "
-    'Sweaters, coats and hoodies count as jackets; razai, kambal and quilts count as blankets. '
+    "Sweaters, coats and hoodies count as jackets; razai, kambal and quilts count as blankets. "
     '"mode" is "set" when the shelter states a new total or says it needs less, and "add" when it asks for more. '
     "Leave out anything you cannot map to an allowed item. Never invent quantities."
 )
 
 
-def parse_bedrock(text):
-    import boto3
-
-    model = os.environ.get("BEDROCK_MODEL_ID", "apac.amazon.nova-lite-v1:0")
-    client = boto3.client("bedrock-runtime")
-    resp = client.converse(
-        modelId=model,
-        system=[{"text": SYSTEM}],
-        messages=[{"role": "user", "content": [{"text": text[:1500]}]}],
-        inferenceConfig={"maxTokens": 300, "temperature": 0},
-    )
-    raw = "".join(part.get("text", "") for part in resp["output"]["message"]["content"])
+def _validated(raw, parsed_by):
     match = re.search(r"\{.*\}", raw, re.S)
     data = json.loads(match.group(0))
-    items = {k: int(v) for k, v in (data.get("items") or {}).items() if k in ITEMS and int(v) > 0}
+    items = {}
+    for k, v in (data.get("items") or {}).items():
+        if k in ITEMS and int(v) > 0:
+            items[k] = int(v)
     mode = data.get("mode") if data.get("mode") in ("add", "set") else "add"
-    return {"items": items, "mode": mode, "note": str(data.get("note", ""))[:200], "parsedBy": f"bedrock:{model}"}
+    return {"items": items, "mode": mode, "note": str(data.get("note", ""))[:200], "parsedBy": parsed_by}
 
 
-def parse_request(text):
+def parse_with_agent(text):
+    """Strands Agents with the configured model (Ollama locally, Bedrock on AWS)."""
+    from .agent import _model, model_ready
+
+    ok, detail = model_ready()
+    if not ok:
+        raise RuntimeError(detail)
+    from strands import Agent  # imported only when a model is there to talk to
+
+    agent = Agent(model=_model(), tools=[], system_prompt=SYSTEM, callback_handler=None)
+    return _validated(str(agent(text[:1500])), f"Strands agent · {detail}")
+
+
+def parse_request(text, use_ai=True):
     text = (text or "").strip()
     if not text:
         return {"items": {}, "mode": "add", "parsedBy": "none"}
-    if os.environ.get("USE_BEDROCK") == "1":
+    rules = parse_rules(text)
+    if use_ai:
         try:
-            result = parse_bedrock(text)
+            result = parse_with_agent(text)
             if result["items"]:
                 return result
-        except Exception as exc:  # fall back rather than block a shelter
-            fallback = parse_rules(text)
-            fallback["warning"] = f"Bedrock unavailable ({type(exc).__name__}); used rules parser"
-            return fallback
-    return parse_rules(text)
+            rules["warning"] = "The model found no items; showing the rules parser's reading"
+        except Exception as exc:  # never block a shelter on a model
+            rules["warning"] = f"AI reader unavailable ({str(exc)[:80]}); used the rules parser"
+    return rules

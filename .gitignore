@@ -1,9 +1,11 @@
-node_modules/
-cdk.out/
 __pycache__/
 .pytest_cache/
 *.pyc
+.aws-sam/
+samconfig.toml
+.env
 .remember/
 .playwright-mcp/
-infra/dist/
 .impeccable/
+.dynamodb-local/
+node_modules/

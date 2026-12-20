@@ -1,0 +1,199 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Blanket Run - live dispatch of donated winter clothing to night shelters.
+  DynamoDB transactions stop double claims, Cedar policies decide who may do what,
+  and a Strands Agents dispatcher answers coordinators with Amazon Bedrock.
+
+Parameters:
+  AgentProvider:
+    Type: String
+    Default: bedrock
+    AllowedValues: [bedrock, ollama]
+    Description: Model behind the Strands agent. bedrock on AWS; ollama for sam local.
+  BedrockModelId:
+    Type: String
+    Default: apac.amazon.nova-lite-v1:0
+    Description: Bedrock model or inference profile for the dispatcher and the message reader.
+  DemoMode:
+    Type: String
+    Default: "1"
+    AllowedValues: ["0", "1"]
+    Description: "1 keeps the race and reset demo endpoints on. Set 0 for a real night."
+  DynamoDbEndpoint:
+    Type: String
+    Default: ""
+    Description: Leave empty on AWS. For sam local with LocalStack use http://host.docker.internal:4566
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    CodeUri: backend/
+    MemorySize: 512
+    Timeout: 30
+    Tracing: Active
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref Table
+        DYNAMODB_ENDPOINT: !Ref DynamoDbEndpoint
+        AGENT_PROVIDER: !Ref AgentProvider
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+        DEMO_MODE: !Ref DemoMode
+
+Resources:
+  # One table holds points, bundles, shelters, street reports, claims, runs and the ledger.
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  # Every /api/* route: the same router local_server.py calls on a laptop.
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: blanketrun.handler.http
+      Description: Blanket Run API (Cedar-checked routes, DynamoDB transactions, Strands agent)
+      Timeout: 60
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref Table
+        - Statement:
+            - Sid: StrandsAgentOnBedrock
+              Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: "*"
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            Path: /api/{proxy+}
+            Method: ANY
+
+  # EventBridge schedule: release lapsed holds and refresh tonight's weather.
+  SweeperFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: blanketrun.handler.sweep
+      Description: Releases expired claims and pulls Open-Meteo lows, feels-like and fog
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref Table
+      Events:
+        EveryFiveMinutes:
+          Type: Schedule
+          Properties:
+            Schedule: rate(5 minutes)
+
+  # Static frontend, private bucket behind CloudFront. /api/* goes to the HTTP API,
+  # so the page and the API share one origin and need no CORS.
+  SiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  SiteOac:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-site"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: CloudFrontReadsSite
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${SiteBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Cdn}"
+
+  Cdn:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Blanket Run
+        DefaultRootObject: index.html
+        HttpVersion: http2
+        PriceClass: PriceClass_200
+        Origins:
+          - Id: site
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt SiteOac.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+          - Id: api
+            DomainName: !Sub "${ServerlessHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
+
+Outputs:
+  AppUrl:
+    Description: Open this on phones and laptops
+    Value: !Sub "https://${Cdn.DomainName}"
+  ApiUrl:
+    Description: HTTP API (also reachable through AppUrl/api)
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+  SiteBucketName:
+    Description: Upload frontend/ here (scripts/deploy does it)
+    Value: !Ref SiteBucket
+  DistributionId:
+    Value: !Ref Cdn
+  TableName:
+    Value: !Ref Table

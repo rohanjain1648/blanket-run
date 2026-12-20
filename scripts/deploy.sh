@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# Deploy Blanket Run to AWS. Needs AWS credentials (aws login / aws configure) and Node 18+.
+# Optional: deploy Blanket Run to your AWS account with the AWS SAM CLI.
+# Needs AWS credentials and Bedrock model access in the region. Local use needs none of this.
 set -euo pipefail
-cd "$(dirname "$0")/../infra"
-export CDK_DEFAULT_REGION="${CDK_DEFAULT_REGION:-ap-south-1}"
-aws sts get-caller-identity >/dev/null || { echo "No AWS credentials. Run: aws login"; exit 1; }
-npm install --silent
-npx cdk bootstrap
-npx cdk deploy --require-approval never "$@"
+cd "$(dirname "$0")/.."
+REGION="${AWS_REGION:-ap-south-1}"
+STACK="${STACK_NAME:-blanket-run}"
+sam validate --lint
+sam build
+sam deploy --stack-name "$STACK" --region "$REGION" --capabilities CAPABILITY_IAM --resolve-s3 --no-confirm-changeset
+out() { aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+aws s3 sync frontend "s3://$(out SiteBucketName)" --delete --region "$REGION"
+aws cloudfront create-invalidation --distribution-id "$(out DistributionId)" --paths "/*" >/dev/null
+echo "Open $(out AppUrl)"

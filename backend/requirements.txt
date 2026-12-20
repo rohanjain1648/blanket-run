@@ -1,0 +1,4 @@
+# Packaged into the Lambda functions by `sam build`.
+# boto3 ships with the Lambda Python runtime.
+cedarpy>=4.12,<5
+strands-agents>=1.59,<2

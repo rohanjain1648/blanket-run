@@ -1,0 +1,14 @@
+# Local AWS: DynamoDB on http://localhost:4566 (LocalStack) for local_server.py and sam local.
+# LocalStack images from March 2026 on ask for a free auth token: put it in .env as
+# LOCALSTACK_AUTH_TOKEN=... (never commit it). Without a token, use scripts/dynamodb-local
+# instead (or try an image tag from before March 2026; not tested here).
+services:
+  localstack:
+    image: localstack/localstack:latest
+    ports:
+      - "127.0.0.1:4566:4566"
+    environment:
+      - SERVICES=dynamodb
+      - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN:-}
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock"
