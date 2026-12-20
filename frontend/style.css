@@ -62,9 +62,11 @@ code { background: var(--night-3); padding: 1px 5px; border-radius: 4px; font-si
 .lg.pt { background: var(--ice); border-radius: 3px; }
 .lg.sh { background: linear-gradient(90deg, #7cc4ff, #d17bff); border-radius: 50%; }
 .lg.st { background: var(--bad); border-radius: 50%; box-shadow: 0 0 0 3px rgba(255, 107, 107, .3); }
-.lg.run { border-top: 3px dashed var(--warm); height: 0; width: 18px; }
-.lg.redir { border-top: 3px dashed var(--bad); height: 0; width: 18px; }
-.lg.plan { border-top: 4px dotted #c9a7ff; height: 0; width: 18px; }
+/* line samples drawn like the map's own dash patterns */
+.lg.run, .lg.redir, .lg.plan { width: 20px; height: 3px; vertical-align: 3px; }
+.lg.run { background: repeating-linear-gradient(90deg, var(--warm) 0 5px, transparent 5px 9px); }
+.lg.redir { background: repeating-linear-gradient(90deg, var(--bad) 0 5px, transparent 5px 9px); }
+.lg.plan { height: 4px; background: radial-gradient(circle, #c9a7ff 1.6px, transparent 2.2px) 0 50% / 6px 4px repeat-x; }
 .mapnote {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 600;
   background: var(--bad); color: #2a0606; font-weight: 600; padding: 8px 14px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
@@ -126,7 +128,7 @@ label.share { margin-top: 12px; color: var(--mute); }
 .card.mine { border-color: var(--warm); }
 .card.plan { border-color: #c9a7ff; margin-top: 10px; }
 .card.warnbox { border-color: var(--warm); background: linear-gradient(0deg, rgba(255, 179, 71, .07), rgba(255, 179, 71, .07)), var(--night-2); }
-.card.street { border-left: 3px solid var(--bad); }
+.card.street { border-color: rgba(255, 107, 107, .45); }
 #reportForm { margin-top: 10px; border-color: var(--bad); }
 #reportForm .title { color: #ffd2d2; }
 .title { font-weight: 600; color: #fff; }
@@ -190,7 +192,8 @@ textarea { resize: vertical; margin-bottom: 8px; }
 .bar .d { background: var(--ok); }
 .bar .p { background: var(--warm); }
 .card .pill + .pill { margin-left: 4px; }
-.intake { display: grid; grid-template-columns: 1.3fr 1.1fr 64px 1fr auto; gap: 6px; }
+.intake { display: grid; grid-template-columns: 1.4fr 1.2fr 104px; gap: 6px; }
+.intake #inDonor { grid-column: 1 / 3; }
 #intakeOut { margin-top: 8px; }
 #intakeOut a { color: var(--ice); word-break: break-all; }
 .ledger { list-style: none; padding: 0; margin: 0; font-size: 12.5px; }
@@ -216,9 +219,10 @@ textarea { resize: vertical; margin-bottom: 8px; }
 .bigstatus.claimed { background: rgba(255, 179, 71, .16); color: var(--warm); }
 .bigstatus.picked { background: rgba(124, 196, 255, .16); color: var(--ice); }
 .bigstatus.delivered { background: rgba(111, 211, 166, .16); color: var(--ok); }
-.timeline { list-style: none; padding: 0; margin: 12px 0 0; border-left: 2px solid var(--line); }
-.timeline li { padding: 4px 0 8px 14px; position: relative; font-size: 13px; }
-.timeline li:before { content: ""; position: absolute; left: -6px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--warm); }
+.timeline { list-style: none; padding: 0 0 0 6px; margin: 12px 0 0; }
+.timeline li { padding: 4px 0 8px 16px; position: relative; font-size: 13px; }
+.timeline li:before { content: ""; position: absolute; left: -4px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--warm); }
+.timeline li:not(:last-child):after { content: ""; position: absolute; left: 0; top: 21px; bottom: -7px; width: 2px; background: var(--line); }
 .timeline time { color: var(--mute); font-variant-numeric: tabular-nums; margin-right: 6px; }
 
 /* toasts */
